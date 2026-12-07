@@ -1,0 +1,5 @@
+# The Docker build only needs the Dockerfile; everything else is fetched
+# during the build. Excluding the rest also keeps the 50+ GB model folder
+# out of the build context.
+*
+!Dockerfile

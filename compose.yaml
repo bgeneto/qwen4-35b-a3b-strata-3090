@@ -1,0 +1,40 @@
+services:
+  strata:
+    image: strata-qwen4-3090:0.2.26-${STRATA_CUDA_VARIANT:-cuda12}
+    platform: linux/amd64
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args:
+        CUDA_VARIANT: ${STRATA_CUDA_VARIANT:-cuda12}
+    restart: on-failure:3
+    stop_grace_period: 2m
+    shm_size: 2g
+    ulimits:
+      memlock:
+        soft: -1
+        hard: -1
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              device_ids: ["${STRATA_GPU_ID:-0}"]
+              capabilities: [gpu]
+    environment:
+      FAMILY: qwen4-35b-a3b
+      MODEL: UD-IQ4_XS
+      CONTEXT: "${STRATA_CONTEXT:-262144}"
+      KV: int8
+      PARALLEL: "${STRATA_PARALLEL:-1}"
+      VISION: "${STRATA_VISION:-off}"
+      DRAFTING: mtp
+      TUNE: skip
+      PRESET: qwen4-3090
+      API_KEY: "${STRATA_API_KEY:-}"
+      STRATA_SET: "ple-io=ram conversation-cache-mib=16384 conversation-cache-slots=16"
+    ports:
+      - "${STRATA_BIND:-127.0.0.1}:${STRATA_PORT:-8080}:8080"
+    volumes:
+      - ./strata-data:/data
+
