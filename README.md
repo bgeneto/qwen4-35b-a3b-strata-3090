@@ -1,6 +1,6 @@
 # Qwen4-35B-A3B on Strata (RTX 3090)
 
-Docker setup for serving **Qwen4-35B-A3B (UD-IQ4_XS)** locally with
+Docker setup for serving **Qwen4-35B-A3B (UD-IQ4_XS)** or experimental **Swift-Qwen4-35B-A3B (GSQ-RCO-IQ3_S)** locally with
 [Strata](https://github.com/Niko1221/Strata) on an NVIDIA RTX 3090.
 
 The container exposes an OpenAI-compatible API (and an Anthropic-compatible
@@ -63,12 +63,56 @@ Read it with:
 docker compose exec strata strata launch --show-key --preset qwen4-3090
 ```
 
+## Experimental Swift model
+
+In your existing `.env`, set:
+
+```dotenv
+STRATA_MODEL_VARIANT=swift
+STRATA_CONTEXT=262144
+STRATA_VISION=on
+```
+
+Then run `docker compose up -d --build` and inspect
+`docker compose logs -f strata`. The default (including existing .env files
+without the new variable) remains Unsloth, with its original v0.2.26 binaries.
+Swift uses the v0.2.29 control and q4_lite 0.1.77 CUDA binaries; the generic
+engine package remains the existing startup-check package.
+
+Swift downloads the IQ3_S first shard from
+[UkisAI](https://huggingface.co/ukisai/Swift-Qwen4-35B-A3B-GSQ-RCO-GGUF),
+the BF16 PLE table and (if vision is enabled) the BF16 projector. The downloader
+links the PLE file as shard 2 and records source revisions before downloading.
+If the Swift repository does not publish the auxiliary files, it stops rather
+than silently substituting files. If you have verified that the original ISTA
+auxiliary tensors are compatible, explicitly set
+`STRATA_SWIFT_AUX_REPO=ISTA-DASLab/Qwen4-35B-A3B-GSQ-RCO-GGUF`
+before the first successful source resolution.
+
+Allow at least 60 GB additional disk space for downloaded files alone, plus
+room for generated packs. Swift state, weights, packs and generated API key
+are isolated in `strata-data/swift/`; the existing Unsloth files stay intact.
+Use an explicit STRATA_API_KEY if both variants should use the same key.
+If changing checkpoint sources, stop the container and move the Swift subtree
+aside before starting again; do not reuse packs from another checkpoint.
+
+To switch back, set `STRATA_MODEL_VARIANT=unsloth` and run
+`docker compose up -d --build`. Do not delete the data directory.
+
+Swift uses the same context, KV, MTP, parallel and vision settings. The
+262K + vision configuration and native MTP still require an actual GPU smoke
+test; this is experimental integration, not a measured performance claim.
+Check `/v1/models` for the served model ID; do not assume it matches the
+Unsloth ID. See [upstream GSQ-RCO documentation](https://github.com/Niko1221/Strata/blob/main/docs/QWEN4_35B.md#14-ista-das-gsq-rco-files-iq2_s-iq3_xxs-iq3_s).
+
 ## Configuration
 
 All variables live in `.env` (see `.env.example`):
 
 | Variable | Default | Description |
 | --- | --- | --- |
+| `STRATA_MODEL_VARIANT` | `unsloth` | Model profile: unsloth or swift. |
+| `STRATA_SWIFT_AUX_REPO` | *(empty)* | Optional explicit compatible auxiliary repo for Swift. |
 | `STRATA_GPU_ID` | `0` | NVIDIA GPU index used by the container (see `nvidia-smi`). |
 | `STRATA_BIND` | `127.0.0.1` | Host bind address. Use `0.0.0.0` only with a strong API key and a firewall. |
 | `STRATA_PORT` | `8080` | Host port for the API. |

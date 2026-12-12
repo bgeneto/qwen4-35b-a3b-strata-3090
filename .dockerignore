@@ -3,3 +3,6 @@
 # out of the build context.
 *
 !Dockerfile
+
+!swift-download.py
+!swift-entrypoint.sh

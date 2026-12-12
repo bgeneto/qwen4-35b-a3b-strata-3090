@@ -1,10 +1,11 @@
 services:
   strata:
-    image: strata-qwen4-3090:0.2.26-${STRATA_CUDA_VARIANT:-cuda12}
+    image: strata-qwen4-3090:${STRATA_MODEL_VARIANT:-unsloth}-${STRATA_CUDA_VARIANT:-cuda12}
     platform: linux/amd64
     build:
       context: .
       dockerfile: Dockerfile
+      target: ${STRATA_MODEL_VARIANT:-unsloth}
       args:
         CUDA_VARIANT: ${STRATA_CUDA_VARIANT:-cuda12}
     restart: on-failure:3
@@ -22,6 +23,7 @@ services:
               device_ids: ["${STRATA_GPU_ID:-0}"]
               capabilities: [gpu]
     environment:
+      STRATA_SWIFT_AUX_REPO: "${STRATA_SWIFT_AUX_REPO:-}"
       FAMILY: qwen4-35b-a3b
       MODEL: UD-IQ4_XS
       CONTEXT: "${STRATA_CONTEXT:-262144}"
