@@ -61,11 +61,23 @@ def main():
     print(f"Swift checkpoint: {REPO}@{sources['revision']}", flush=True)
     core = download(REPO, sources["revision"], sources["core"])
     ple = download(sources["aux_repo"], sources["aux_revision"], sources["ple"])
-    second = core.with_name(core.name.replace("-00001-of-00002.gguf", "-00002-of-00002.gguf"))
-    if not second.exists() and not second.is_symlink():
-        second.symlink_to(ple.relative_to(ROOT))
-    if second.resolve() != ple.resolve():
-        raise RuntimeError(f"Unexpected second shard: {second}")
+    # Control resolves the selected catalog quant by its original ISTA filenames,
+    # even with a custom model directory. Keep the downloaded Swift files intact
+    # and expose the expected names as relative symlinks.
+    def alias(name, target):
+        link = ROOT / name
+        if link == target:
+            return
+        if not link.exists() and not link.is_symlink():
+            link.symlink_to(target.relative_to(ROOT))
+        if link.resolve() != target.resolve() or not gguf_ok(link):
+            raise RuntimeError(f"Conflicting or invalid checkpoint alias: {link}")
+        print(f"Checkpoint alias: {link.name} -> {target.relative_to(ROOT)}", flush=True)
+
+    stem = "Qwen4-35B-A3B-GSQ-RCO-IQ3_S"
+    alias(stem + "-00001-of-00002.gguf", core)
+    alias(stem + "-00002-of-00002.gguf", ple)
+    alias(core.name.replace("-00001-of-00002.gguf", "-00002-of-00002.gguf"), ple)
     if vision:
         projector = unique(sources["projectors"], lambda n: True, "BF16 vision projector")
         download(sources["aux_repo"], sources["aux_revision"], projector)
