@@ -41,7 +41,7 @@ def main():
         core = unique(files, lambda n: "/" not in n and n.endswith(SUFFIX), "Swift IQ3_S first shard")
         aux_revision = revision if aux_repo == REPO else api.model_info(aux_repo).sha
         aux_files = files if aux_repo == REPO else api.list_repo_files(aux_repo, revision=aux_revision)
-        ple = unique(aux_files, lambda n: n.startswith("ngram/") and n.endswith("BF16.gguf"), "BF16 PLE table")
+        ple = unique(aux_files, lambda n: n.startswith("ngram/") and n.endswith(("BF16.gguf", "BF16.gguf_file")), "BF16 PLE table")
         projectors = [n for n in aux_files if "/" not in n and n.startswith("mmproj") and n.endswith("BF16.gguf")]
         sources = dict(revision=revision, core=core, aux_repo=aux_repo,
                        aux_revision=aux_revision, ple=ple, projectors=projectors)
