@@ -158,6 +158,51 @@ The 3090-specific engine settings (`DRAFTING=mtp`, `KV=int8`, `TUNE=skip`,
 `PRESET=qwen4-3090`, PLE/conversation-cache tuning) are defined in
 `compose.yaml`. Adjust them there for other GPUs or workloads.
 
+## Generation defaults
+
+Set any of the following in `.env` for either profile. Blank/unset values
+preserve existing Strata defaults (including the model-card defaults and any
+saved configuration). The Docker image applies nonblank values to the server's
+in-memory run configuration at startup; it does not rewrite the saved JSONs.
+
+```dotenv
+STRATA_TEMPERATURE=0.7
+STRATA_TOP_P=0.80
+STRATA_TOP_K=20
+STRATA_MIN_P=0.05
+STRATA_REPETITION_PENALTY=1.05
+STRATA_PRESENCE_PENALTY=0.0
+STRATA_FREQUENCY_PENALTY=0.0
+STRATA_PENALTY_LAST_N=
+STRATA_SEED=
+STRATA_REASONING_EFFORT=xhigh
+```
+
+| Variable | Accepted values |
+| --- | --- |
+| `STRATA_TEMPERATURE` | finite number >= 0 (0 = greedy) |
+| `STRATA_TOP_P` | 0 < p <= 1 |
+| `STRATA_TOP_K` | integer 1..64 |
+| `STRATA_MIN_P` | 0..1 |
+| `STRATA_REPETITION_PENALTY` | > 0 (1 = neutral) |
+| `STRATA_PRESENCE_PENALTY` | >= 0 (0 = neutral) |
+| `STRATA_FREQUENCY_PENALTY` | >= 0 (0 = neutral) |
+| `STRATA_PENALTY_LAST_N` | nonnegative integer |
+| `STRATA_SEED` | positive integer |
+| `STRATA_REASONING_EFFORT` | none/off, low, medium, high, xhigh (max alias) |
+
+Precedence: explicit API request > Strata shared Chat settings > run-config
+defaults overlaid by environment > model-card/engine defaults. The upstream
+server validates the resulting configuration; malformed numeric environment
+values fail early. Non-greedy sampling can affect speculative decoding speed
+and acceptance. These are defaults, not forced request parameters. A single
+set applies to both thinking and non-thinking requests; leave fields blank
+to retain Strata's mode-specific defaults.
+
+After the first image rebuild, changing generation defaults only requires
+`docker compose up -d` to recreate the container (not rebuild the image).
+See the server startup log for the applied environment overrides.
+
 ## API
 
 OpenAI-compatible base URL: `http://127.0.0.1:8080/v1`

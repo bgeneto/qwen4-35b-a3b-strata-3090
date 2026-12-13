@@ -95,6 +95,16 @@ compile(patched, str(setup), "exec")
 setup.write_text(patched, encoding="utf-8")
 PY
 
+# Shared generation defaults for both model profiles.
+COPY container-generation-defaults.py /opt/strata/terminal/serve/container_generation_defaults.py
+COPY patch-generation-defaults.py /tmp/patch-generation-defaults.py
+COPY test-generation-defaults.py /opt/strata/terminal/test_generation_defaults.py
+RUN /opt/strata/terminal/python/bin/python3 /tmp/patch-generation-defaults.py \
+    && cd /opt/strata/terminal \
+    && python=/opt/strata/terminal/python/bin/python3 \
+    && "$python" -m unittest test_generation_defaults \
+    && rm /opt/strata/terminal/test_generation_defaults.py /tmp/patch-generation-defaults.py
+
 FROM ubuntu:24.04 AS runtime
 
 RUN apt-get update \

@@ -10,3 +10,7 @@
 !swift-catalog.py
 
 !swift-patch-setup.py
+
+!container-generation-defaults.py
+!patch-generation-defaults.py
+!test-generation-defaults.py
