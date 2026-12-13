@@ -3,3 +3,14 @@
 # out of the build context.
 *
 !Dockerfile
+
+!swift-download.py
+!swift-entrypoint.sh
+
+!swift-catalog.py
+
+!swift-patch-setup.py
+
+!container-generation-defaults.py
+!patch-generation-defaults.py
+!test-generation-defaults.py

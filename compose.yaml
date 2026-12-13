@@ -1,11 +1,15 @@
 services:
   strata:
-    image: strata-qwen4-3090:0.2.26-${STRATA_CUDA_VARIANT:-cuda12}
+    image: strata-qwen4-3090:${STRATA_VERSION:-0.2.30}-${STRATA_CONTROL_VERSION:-0.1.79}-${STRATA_Q4_LITE_VERSION:-0.1.79}-${STRATA_MODEL_VARIANT:-unsloth}-${STRATA_CUDA_VARIANT:-cuda12}
     platform: linux/amd64
     build:
       context: .
       dockerfile: Dockerfile
+      target: ${STRATA_MODEL_VARIANT:-unsloth}
       args:
+        STRATA_VERSION: ${STRATA_VERSION:-0.2.30}
+        CONTROL_VERSION: ${STRATA_CONTROL_VERSION:-0.1.79}
+        Q4_LITE_VERSION: ${STRATA_Q4_LITE_VERSION:-0.1.79}
         CUDA_VARIANT: ${STRATA_CUDA_VARIANT:-cuda12}
     restart: on-failure:3
     stop_grace_period: 2m
@@ -22,6 +26,21 @@ services:
               device_ids: ["${STRATA_GPU_ID:-0}"]
               capabilities: [gpu]
     environment:
+      STRATA_MODEL_QUANT: "${STRATA_MODEL_QUANT:-GSQ-RCO-IQ3_S}"
+      STRATA_PLE_QUANT: "${STRATA_PLE_QUANT:-BF16}"
+      STRATA_MTP_SOURCE: "${STRATA_MTP_SOURCE:-embedded}"
+      STRATA_MTP_EXPERTS: "${STRATA_MTP_EXPERTS:-native}"
+      STRATA_SWIFT_AUX_REPO: "${STRATA_SWIFT_AUX_REPO:-}"
+      STRATA_TEMPERATURE: "${STRATA_TEMPERATURE:-}"
+      STRATA_TOP_P: "${STRATA_TOP_P:-}"
+      STRATA_TOP_K: "${STRATA_TOP_K:-}"
+      STRATA_MIN_P: "${STRATA_MIN_P:-}"
+      STRATA_REPETITION_PENALTY: "${STRATA_REPETITION_PENALTY:-}"
+      STRATA_PRESENCE_PENALTY: "${STRATA_PRESENCE_PENALTY:-}"
+      STRATA_FREQUENCY_PENALTY: "${STRATA_FREQUENCY_PENALTY:-}"
+      STRATA_PENALTY_LAST_N: "${STRATA_PENALTY_LAST_N:-}"
+      STRATA_SEED: "${STRATA_SEED:-}"
+      STRATA_REASONING_EFFORT: "${STRATA_REASONING_EFFORT:-}"
       FAMILY: qwen4-35b-a3b
       MODEL: UD-IQ4_XS
       CONTEXT: "${STRATA_CONTEXT:-262144}"
@@ -37,4 +56,10 @@ services:
       - "${STRATA_BIND:-127.0.0.1}:${STRATA_PORT:-8080}:8080"
     volumes:
       - ./strata-data:/data
+      # Separate complete runtime state per quant/PLe pair (old swift/ remains untouched).
+      - ./strata-data/swift-profiles/${STRATA_MODEL_QUANT:-GSQ-RCO-IQ3_S}-${STRATA_PLE_QUANT:-BF16}:/data/swift
+      # Separate run configs and presets, but reuse downloaded weights and packs.
+      - ./strata-data/swift-profiles/${STRATA_MODEL_QUANT:-GSQ-RCO-IQ3_S}-${STRATA_PLE_QUANT:-BF16}/mtp-configs/${STRATA_MTP_SOURCE:-embedded}-${STRATA_MTP_EXPERTS:-native}/install:/data/swift/install
+      - ./strata-data/swift-profiles/${STRATA_MODEL_QUANT:-GSQ-RCO-IQ3_S}-${STRATA_PLE_QUANT:-BF16}/mtp-configs/${STRATA_MTP_SOURCE:-embedded}-${STRATA_MTP_EXPERTS:-native}/state:/data/swift/state
+      - ./strata-data/swift-profiles/${STRATA_MODEL_QUANT:-GSQ-RCO-IQ3_S}-${STRATA_PLE_QUANT:-BF16}/mtp-configs/${STRATA_MTP_SOURCE:-embedded}-${STRATA_MTP_EXPERTS:-native}/config:/data/swift/config
 

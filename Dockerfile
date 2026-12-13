@@ -3,6 +3,9 @@ FROM ubuntu:24.04 AS release
 # Use the official binary packages. The general engine is used by the upstream
 # Docker startup check. The q4_lite engine serves the Qwen4 GGUF.
 ARG CUDA_VARIANT=cuda12
+ARG STRATA_VERSION=0.2.30
+ARG CONTROL_VERSION=0.1.79
+ARG Q4_LITE_VERSION=0.1.79
 RUN apt-get update \
     && apt-get install -y --no-install-recommends ca-certificates curl \
     && rm -rf /var/lib/apt/lists/*
@@ -15,7 +18,7 @@ case "$CUDA_VARIANT" in
 esac
 
 release_base=https://github.com/Niko1221/Strata/releases/download
-source_base=https://raw.githubusercontent.com/Niko1221/Strata/v0.2.26/tools/docker
+source_base=https://raw.githubusercontent.com/Niko1221/Strata/v$STRATA_VERSION/tools/docker
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 cd "$work"
@@ -47,9 +50,9 @@ unpack() {
     rm -rf unpacked "$asset" checksums expected
 }
 
-unpack v0.2.26 strata-control-0.1.74-linux-x86_64.tar.gz strata /opt/strata/terminal
-unpack v0.2.26 "strata-q4-lite-0.1.74-linux-x86_64-cuda-$CUDA_VARIANT.tar.gz" engine-component.json \
-    "/opt/strata/components/shapes/q4_lite/engine/0.1.74-linux-x86_64-cuda-$CUDA_VARIANT"
+unpack "v$STRATA_VERSION" "strata-control-$CONTROL_VERSION-linux-x86_64.tar.gz" strata /opt/strata/terminal
+unpack "v$STRATA_VERSION" "strata-q4-lite-$Q4_LITE_VERSION-linux-x86_64-cuda-$CUDA_VARIANT.tar.gz" engine-component.json \
+    "/opt/strata/components/shapes/q4_lite/engine/$Q4_LITE_VERSION-linux-x86_64-cuda-$CUDA_VARIANT"
 unpack v0.2.25 "strata-engine-0.1.73-linux-x86_64-cuda-$CUDA_VARIANT.tar.gz" engine-component.json \
     "/opt/strata/components/engine/0.1.73-linux-x86_64-cuda-$CUDA_VARIANT"
 
@@ -62,10 +65,10 @@ grep -q '^set -- launch --no-tui --yes --mtp on ' /opt/strata/entrypoint.sh
 sh -n /opt/strata/entrypoint.sh
 chmod 0755 /opt/strata/entrypoint.sh /opt/strata/healthcheck.sh /opt/strata/strata-wrapper.sh
 test -x /opt/strata/terminal/bin/strata
-test -x "/opt/strata/components/shapes/q4_lite/engine/0.1.74-linux-x86_64-cuda-$CUDA_VARIANT/strata"
+test -x "/opt/strata/components/shapes/q4_lite/engine/$Q4_LITE_VERSION-linux-x86_64-cuda-$CUDA_VARIANT/strata"
 SH
 
-# Control 0.1.74 rejects its own isolated Qwen4 MTP setup commands (#7870).
+# Control can reject its own isolated Qwen4 MTP setup commands (#7870).
 RUN /opt/strata/terminal/python/bin/python3 - <<'PY'
 from pathlib import Path
 
@@ -86,13 +89,23 @@ after = (
     '                Path(argv[script_index]).resolve().parent not in'
 )
 if source.count(before) != 1:
-    raise SystemExit("Control setup.py differs from the expected 0.1.74 source")
+    raise SystemExit("Control setup.py differs from the expected source")
 patched = source.replace(before, after, 1)
 compile(patched, str(setup), "exec")
 setup.write_text(patched, encoding="utf-8")
 PY
 
-FROM ubuntu:24.04
+# Shared generation defaults for both model profiles.
+COPY container-generation-defaults.py /opt/strata/terminal/serve/container_generation_defaults.py
+COPY patch-generation-defaults.py /tmp/patch-generation-defaults.py
+COPY test-generation-defaults.py /opt/strata/terminal/test_generation_defaults.py
+RUN /opt/strata/terminal/python/bin/python3 /tmp/patch-generation-defaults.py \
+    && cd /opt/strata/terminal \
+    && python=/opt/strata/terminal/python/bin/python3 \
+    && "$python" -m unittest test_generation_defaults \
+    && rm /opt/strata/terminal/test_generation_defaults.py /tmp/patch-generation-defaults.py
+
+FROM ubuntu:24.04 AS runtime
 
 RUN apt-get update \
     && apt-get install -y --no-install-recommends ca-certificates libatomic1 libgomp1 libnuma1 tini zlib1g \
@@ -120,3 +133,39 @@ HEALTHCHECK --interval=30s --timeout=8s --start-period=2h --retries=3 CMD ["/opt
 ENTRYPOINT ["/usr/bin/tini", "--", "/opt/strata/entrypoint.sh"]
 CMD ["run"]
 
+
+
+FROM runtime AS unsloth
+
+FROM runtime AS swift
+
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends python3-venv \
+    && rm -rf /var/lib/apt/lists/*
+# Isolate Swift data and honor the selected MTP mode; leave the base image unchanged.
+RUN sed -i 's@/data@/data/swift@g' /opt/strata/entrypoint.sh /opt/strata/healthcheck.sh /opt/strata/strata-wrapper.sh \
+    && sed -i 's/--yes --mtp on /--yes --mtp "${SWIFT_MTP_MODE:-on}" /' /opt/strata/entrypoint.sh \
+    && grep -Fq 'set -- launch --no-tui --yes --mtp "${SWIFT_MTP_MODE:-on}" ' /opt/strata/entrypoint.sh \
+    && sh -n /opt/strata/entrypoint.sh
+
+ENV STRATA_INSTALL_DIR=/data/swift/install \
+    XDG_STATE_HOME=/data/swift/state \
+    XDG_CONFIG_HOME=/data/swift/config \
+    HOME=/data/swift/home
+
+RUN python3 -m venv /opt/swift-hf \
+    && /opt/swift-hf/bin/pip install --no-cache-dir "huggingface_hub==0.36.0"
+COPY swift-download.py swift-entrypoint.sh swift-catalog.py swift-patch-setup.py /opt/strata/
+RUN /opt/strata/terminal/python/bin/python3 /opt/strata/swift-patch-setup.py
+RUN cat /opt/strata/swift-catalog.py >> /opt/strata/terminal/strata_control/qwen4_family.py \
+    && /opt/strata/terminal/python/bin/python3 -m py_compile /opt/strata/terminal/strata_control/qwen4_family.py
+RUN chmod 0755 /opt/strata/swift-entrypoint.sh \
+    && sh -n /opt/strata/swift-entrypoint.sh \
+    && /opt/swift-hf/bin/python -m py_compile /opt/strata/swift-download.py
+ENV HF_HOME=/data/swift/hf
+ENTRYPOINT ["/usr/bin/tini", "--", "/opt/strata/swift-entrypoint.sh"]
+CMD ["run"]
+
+
+
+FROM unsloth AS default
