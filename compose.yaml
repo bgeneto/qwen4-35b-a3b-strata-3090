@@ -1,12 +1,15 @@
 services:
   strata:
-    image: strata-qwen4-3090:${STRATA_MODEL_VARIANT:-unsloth}-${STRATA_CUDA_VARIANT:-cuda12}
+    image: strata-qwen4-3090:${STRATA_VERSION:-0.2.30}-${STRATA_CONTROL_VERSION:-0.1.79}-${STRATA_Q4_LITE_VERSION:-0.1.79}-${STRATA_MODEL_VARIANT:-unsloth}-${STRATA_CUDA_VARIANT:-cuda12}
     platform: linux/amd64
     build:
       context: .
       dockerfile: Dockerfile
       target: ${STRATA_MODEL_VARIANT:-unsloth}
       args:
+        STRATA_VERSION: ${STRATA_VERSION:-0.2.30}
+        CONTROL_VERSION: ${STRATA_CONTROL_VERSION:-0.1.79}
+        Q4_LITE_VERSION: ${STRATA_Q4_LITE_VERSION:-0.1.79}
         CUDA_VARIANT: ${STRATA_CUDA_VARIANT:-cuda12}
     restart: on-failure:3
     stop_grace_period: 2m

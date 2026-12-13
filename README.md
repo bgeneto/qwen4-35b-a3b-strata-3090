@@ -12,7 +12,7 @@ volume that is never committed to Git.
 
 | File | Purpose |
 | --- | --- |
-| `Dockerfile` | Builds the image: Strata 0.2.26 control, q4_lite engine 0.1.74, generic engine 0.1.73, MTP enabled. |
+| `Dockerfile` | Builds the image: Shared Strata 0.2.30 release, Control/q4_lite 0.1.79, generic startup-check engine 0.1.73. |
 | `compose.yaml` | Runs the container with the 3090 preset, GPU reservation, healthcheck and the `./strata-data` volume. |
 | `.env.example` | Template for local settings. Copy it to `.env` (ignored by Git). |
 | `.dockerignore` | Keeps the model folder and the rest of the repo out of the Docker build context. |
@@ -79,9 +79,10 @@ STRATA_VISION=on
 
 Then run `docker compose up -d --build` and inspect
 `docker compose logs -f strata`. The default (including existing .env files
-without the new variable) remains Unsloth, with its original v0.2.26 binaries.
-Swift uses the v0.2.29 control and q4_lite 0.1.77 CUDA binaries; the generic
-engine package remains the existing startup-check package.
+without the new variable) remains Unsloth. Both profiles share the pinned
+Strata v0.2.30 release, Control 0.1.79 and q4_lite 0.1.79 CUDA binaries.
+The generic engine remains 0.1.73 from v0.2.25 solely for the upstream Docker
+startup check; it is not the Qwen4 GGUF inference engine.
 
 Swift supports these experimental combinations:
 
@@ -148,6 +149,9 @@ All variables live in `.env` (see `.env.example`):
 | `STRATA_PARALLEL` | `1` | Simultaneous request slots (1–8). |
 | `STRATA_VISION` | `off` | Vision mode: `off`, `on`, `gpu` or `cpu`. |
 | `STRATA_API_KEY` | *(empty)* | Bearer token clients must send. Empty = generated and persisted in the volume. |
+| `STRATA_VERSION` | `0.2.30` | Pinned upstream release tag (without v). |
+| `STRATA_CONTROL_VERSION` | `0.1.79` | Control package in the selected release. |
+| `STRATA_Q4_LITE_VERSION` | `0.1.79` | Qwen4 engine package in the selected release. |
 | `STRATA_CUDA_VARIANT` | `cuda12` | Strata engine build: `cuda12` or `cuda13`. |
 
 The 3090-specific engine settings (`DRAFTING=mtp`, `KV=int8`, `TUNE=skip`,
@@ -179,6 +183,19 @@ curl -s http://127.0.0.1:8080/v1/chat/completions \
 For Anthropic-compatible clients (for example Claude Code), use
 `http://127.0.0.1:8080` as the base URL and the same key.
 
+## RTX 3090 / Ampere tuning
+
+The official CUDA release includes SM86 code. The upstream NVIDIA tuning
+tables for SM86/89/120 apply to q4_lite; no local SM86-only fork or manual
+kernel overrides were present in the previous Dockerfile. Both profiles
+retain INT8 KV, 262144 default context, native MTP selection, the 3090 preset
+and RAM-resident PLE. Do not force Blackwell-specific kernels on Ampere.
+See [upstream CUDA build configuration](https://github.com/Niko1221/Strata/blob/v0.2.30/engine/cmake/backends/cuda.cmake)
+and [Qwen4 tuning notes](https://github.com/Niko1221/Strata/blob/v0.2.30/docs/QWEN4_35B.md).
+The new main-route selection in 0.2.30 concerns proprietary .strata tiers;
+this project uses GGUF. Actual throughput and GPU memory must be measured
+on the target RTX 3090 before claiming parity.
+
 ## Operations
 
 ```sh
@@ -188,7 +205,9 @@ docker compose down               # stop and remove the container
 docker compose build --no-cache   # rebuild after changing the Dockerfile
 ```
 
-To update Strata, bump the versions in `Dockerfile` and rebuild. Model files
+To update Strata, set the three compatible version variables in `.env` and rebuild.
+The build validates upstream SHA-256 checksums and fails if the scoped Control
+patches no longer match. Model files
 and settings remain in `./strata-data`.
 
 ## Security notes
