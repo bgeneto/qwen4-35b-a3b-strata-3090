@@ -8,3 +8,5 @@
 !swift-entrypoint.sh
 
 !swift-catalog.py
+
+!swift-patch-setup.py

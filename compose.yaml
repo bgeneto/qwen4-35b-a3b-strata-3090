@@ -25,6 +25,8 @@ services:
     environment:
       STRATA_MODEL_QUANT: "${STRATA_MODEL_QUANT:-GSQ-RCO-IQ3_S}"
       STRATA_PLE_QUANT: "${STRATA_PLE_QUANT:-BF16}"
+      STRATA_MTP_SOURCE: "${STRATA_MTP_SOURCE:-embedded}"
+      STRATA_MTP_EXPERTS: "${STRATA_MTP_EXPERTS:-native}"
       STRATA_SWIFT_AUX_REPO: "${STRATA_SWIFT_AUX_REPO:-}"
       FAMILY: qwen4-35b-a3b
       MODEL: UD-IQ4_XS
@@ -43,4 +45,8 @@ services:
       - ./strata-data:/data
       # Separate complete runtime state per quant/PLe pair (old swift/ remains untouched).
       - ./strata-data/swift-profiles/${STRATA_MODEL_QUANT:-GSQ-RCO-IQ3_S}-${STRATA_PLE_QUANT:-BF16}:/data/swift
+      # Separate run configs and presets, but reuse downloaded weights and packs.
+      - ./strata-data/swift-profiles/${STRATA_MODEL_QUANT:-GSQ-RCO-IQ3_S}-${STRATA_PLE_QUANT:-BF16}/mtp-configs/${STRATA_MTP_SOURCE:-embedded}-${STRATA_MTP_EXPERTS:-native}/install:/data/swift/install
+      - ./strata-data/swift-profiles/${STRATA_MODEL_QUANT:-GSQ-RCO-IQ3_S}-${STRATA_PLE_QUANT:-BF16}/mtp-configs/${STRATA_MTP_SOURCE:-embedded}-${STRATA_MTP_EXPERTS:-native}/state:/data/swift/state
+      - ./strata-data/swift-profiles/${STRATA_MODEL_QUANT:-GSQ-RCO-IQ3_S}-${STRATA_PLE_QUANT:-BF16}/mtp-configs/${STRATA_MTP_SOURCE:-embedded}-${STRATA_MTP_EXPERTS:-native}/config:/data/swift/config
 

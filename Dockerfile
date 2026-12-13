@@ -181,8 +181,8 @@ fetch "$source_base/entrypoint.sh" -o /opt/strata/entrypoint.sh
 fetch "$source_base/healthcheck.sh" -o /opt/strata/healthcheck.sh
 fetch "$source_base/strata-wrapper.sh" -o /opt/strata/strata-wrapper.sh
 # Force Qwen4's native draft layer instead of leaving it to the Auto policy.
-sed -i 's/^set -- launch --no-tui /set -- launch --no-tui --yes --mtp on /' /opt/strata/entrypoint.sh
-grep -q '^set -- launch --no-tui --yes --mtp on ' /opt/strata/entrypoint.sh
+sed -i 's/^set -- launch --no-tui /set -- launch --no-tui --yes --mtp "${SWIFT_MTP_MODE:-on}" /' /opt/strata/entrypoint.sh
+grep -Fq 'set -- launch --no-tui --yes --mtp "${SWIFT_MTP_MODE:-on}" ' /opt/strata/entrypoint.sh
 sh -n /opt/strata/entrypoint.sh
 chmod 0755 /opt/strata/entrypoint.sh /opt/strata/healthcheck.sh /opt/strata/strata-wrapper.sh
 # Keep all Swift runtime state in its own subtree of the existing bind mount.
@@ -219,7 +219,8 @@ EXPOSE 8080
 HEALTHCHECK --interval=30s --timeout=8s --start-period=2h --retries=3 CMD ["/opt/strata/healthcheck.sh"]
 RUN python3 -m venv /opt/swift-hf \
     && /opt/swift-hf/bin/pip install --no-cache-dir "huggingface_hub==0.36.0"
-COPY swift-download.py swift-entrypoint.sh swift-catalog.py /opt/strata/
+COPY swift-download.py swift-entrypoint.sh swift-catalog.py swift-patch-setup.py /opt/strata/
+RUN /opt/strata/terminal/python/bin/python3 /opt/strata/swift-patch-setup.py
 RUN cat /opt/strata/swift-catalog.py >> /opt/strata/terminal/strata_control/qwen4_family.py \
     && /opt/strata/terminal/python/bin/python3 -m py_compile /opt/strata/terminal/strata_control/qwen4_family.py
 RUN chmod 0755 /opt/strata/swift-entrypoint.sh \

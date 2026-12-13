@@ -69,8 +69,10 @@ In your existing `.env`, set:
 
 ```dotenv
 STRATA_MODEL_VARIANT=swift
-STRATA_MODEL_QUANT=Q4_K_S
+STRATA_MODEL_QUANT=IQ4_XS
 STRATA_PLE_QUANT=Q8_0
+STRATA_MTP_SOURCE=embedded
+STRATA_MTP_EXPERTS=native
 STRATA_CONTEXT=262144
 STRATA_VISION=on
 ```
@@ -94,7 +96,18 @@ or [GSQ-RCO Swift](https://huggingface.co/ukisai/Swift-Qwen4-35B-A3B-GSQ-RCO-GGU
 For Q4_K_S/Q8_0 it fetches the model first shard and the standalone Swift Q8_0 engram table, not the bundled IQ4_NL second shard.
 Vision uses the BF16 projector when enabled. The Swift image adjusts the local UD catalog's PLE kind to match the selected table.
 Q4_K_S and Q4_K_M use the existing UD-Q4_K_XL local GGUF path as an experimental adapter (conservative memory estimate; the API model ID may reflect that catalog key).
-The UD path uses Strata's upstream BF16 MTP preparation route, not necessarily the embedded draft block; GSQ uses the embedded block.
+Both UD and GSQ Swift profiles default to extracting MTP from the selected GGUF
+(`blk.40`) using the bundled `qwen4_mtp_rt.py` converter.
+`STRATA_MTP_SOURCE=embedded` and `STRATA_MTP_EXPERTS=native` preserve the
+original routed expert blocks (dense tensors may be converted to runtime formats).
+Choose `q8_0`, `iq4_nl`, or `q4_0` to requantize embedded experts.
+`STRATA_MTP_SOURCE=upstream` uses the upstream Qwen BF16 preparation route
+with fixed Q8_0 experts; use `native` (default placeholder) or `q8_0`.
+`STRATA_MTP_SOURCE=off` explicitly disables MTP.
+An explicit embedded conversion failure stops setup instead of silently
+running without MTP. Run configuration and presets are isolated per MTP
+selection; checkpoints and trunk packs remain shared. Embedded runtimes are
+named by expert format. Changing MTP mode does not redownload the main weights.
 The engine's ability to execute each custom combination remains to be tested.
 Q4_K_S weights are about 21.1 GiB and Q8_0 PLE about 20.3 GiB in RAM; allow space for generated packs as well.
 For this heavier quant, expert/KV offload may be necessary at 262K context.
@@ -125,6 +138,8 @@ All variables live in `.env` (see `.env.example`):
 | `STRATA_MODEL_VARIANT` | `unsloth` | Model profile: unsloth or swift. |
 | `STRATA_MODEL_QUANT` | `GSQ-RCO-IQ3_S` | Swift model quant only. |
 | `STRATA_PLE_QUANT` | `BF16` | Swift PLE quant only; select Q8_0 for UD Q4_K_S. |
+| `STRATA_MTP_SOURCE` | `embedded` | Swift only: embedded, upstream or off. |
+| `STRATA_MTP_EXPERTS` | `native` | Swift embedded experts: native, q8_0, iq4_nl, q4_0. |
 | `STRATA_SWIFT_AUX_REPO` | *(empty)* | Optional explicit compatible auxiliary repo for Swift. |
 | `STRATA_GPU_ID` | `0` | NVIDIA GPU index used by the container (see `nvidia-smi`). |
 | `STRATA_BIND` | `127.0.0.1` | Host bind address. Use `0.0.0.0` only with a strong API key and a firewall. |
