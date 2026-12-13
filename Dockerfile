@@ -219,7 +219,9 @@ EXPOSE 8080
 HEALTHCHECK --interval=30s --timeout=8s --start-period=2h --retries=3 CMD ["/opt/strata/healthcheck.sh"]
 RUN python3 -m venv /opt/swift-hf \
     && /opt/swift-hf/bin/pip install --no-cache-dir "huggingface_hub==0.36.0"
-COPY swift-download.py swift-entrypoint.sh /opt/strata/
+COPY swift-download.py swift-entrypoint.sh swift-catalog.py /opt/strata/
+RUN cat /opt/strata/swift-catalog.py >> /opt/strata/terminal/strata_control/qwen4_family.py \
+    && /opt/strata/terminal/python/bin/python3 -m py_compile /opt/strata/terminal/strata_control/qwen4_family.py
 RUN chmod 0755 /opt/strata/swift-entrypoint.sh \
     && sh -n /opt/strata/swift-entrypoint.sh \
     && /opt/swift-hf/bin/python -m py_compile /opt/strata/swift-download.py

@@ -6,3 +6,5 @@
 
 !swift-download.py
 !swift-entrypoint.sh
+
+!swift-catalog.py

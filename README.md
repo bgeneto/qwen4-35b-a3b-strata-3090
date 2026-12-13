@@ -1,6 +1,6 @@
 # Qwen4-35B-A3B on Strata (RTX 3090)
 
-Docker setup for serving **Qwen4-35B-A3B (UD-IQ4_XS)** or experimental **Swift-Qwen4-35B-A3B (GSQ-RCO-IQ3_S)** locally with
+Docker setup for serving **Qwen4-35B-A3B (UD-IQ4_XS)** or experimental **Swift-Qwen4-35B-A3B (Unsloth-based or GSQ-RCO)** locally with
 [Strata](https://github.com/Niko1221/Strata) on an NVIDIA RTX 3090.
 
 The container exposes an OpenAI-compatible API (and an Anthropic-compatible
@@ -69,6 +69,8 @@ In your existing `.env`, set:
 
 ```dotenv
 STRATA_MODEL_VARIANT=swift
+STRATA_MODEL_QUANT=Q4_K_S
+STRATA_PLE_QUANT=Q8_0
 STRATA_CONTEXT=262144
 STRATA_VISION=on
 ```
@@ -79,22 +81,31 @@ without the new variable) remains Unsloth, with its original v0.2.26 binaries.
 Swift uses the v0.2.29 control and q4_lite 0.1.77 CUDA binaries; the generic
 engine package remains the existing startup-check package.
 
-Swift downloads the IQ3_S first shard from
-[UkisAI](https://huggingface.co/ukisai/Swift-Qwen4-35B-A3B-GSQ-RCO-GGUF),
-the BF16 PLE table and (if vision is enabled) the BF16 projector. The downloader
-links the PLE file as shard 2 and records source revisions before downloading.
-If the Swift repository does not publish the auxiliary files, it stops rather
-than silently substituting files. If you have verified that the original ISTA
-auxiliary tensors are compatible, explicitly set
-`STRATA_SWIFT_AUX_REPO=ISTA-DASLab/Qwen4-35B-A3B-GSQ-RCO-GGUF`
-before the first successful source resolution.
+Swift supports these experimental combinations:
 
-Allow at least 60 GB additional disk space for downloaded files alone, plus
-room for generated packs. Swift state, weights, packs and generated API key
-are isolated in `strata-data/swift/`; the existing Unsloth files stay intact.
-Use an explicit STRATA_API_KEY if both variants should use the same key.
-If changing checkpoint sources, stop the container and move the Swift subtree
-aside before starting again; do not reuse packs from another checkpoint.
+| Model quant | PLE choices |
+| --- | --- |
+| Q4_K_S, Q4_K_M, Q4_K_XL, IQ4_XS | IQ4_NL, Q5_1, Q8_0 |
+| GSQ-RCO-IQ2_S, GSQ-RCO-IQ3_XXS, GSQ-RCO-IQ3_S | BF16, Q8_0 |
+
+Without the two variables, the previous GSQ-RCO-IQ3_S/BF16 selection remains.
+The downloader uses revision-pinned files from UkisAI's [Unsloth-based Swift](https://huggingface.co/ukisai/Swift-Qwen4-35B-A3B-GGUF)
+or [GSQ-RCO Swift](https://huggingface.co/ukisai/Swift-Qwen4-35B-A3B-GSQ-RCO-GGUF).
+For Q4_K_S/Q8_0 it fetches the model first shard and the standalone Swift Q8_0 engram table, not the bundled IQ4_NL second shard.
+Vision uses the BF16 projector when enabled. The Swift image adjusts the local UD catalog's PLE kind to match the selected table.
+Q4_K_S and Q4_K_M use the existing UD-Q4_K_XL local GGUF path as an experimental adapter (conservative memory estimate; the API model ID may reflect that catalog key).
+The UD path uses Strata's upstream BF16 MTP preparation route, not necessarily the embedded draft block; GSQ uses the embedded block.
+The engine's ability to execute each custom combination remains to be tested.
+Q4_K_S weights are about 21.1 GiB and Q8_0 PLE about 20.3 GiB in RAM; allow space for generated packs as well.
+For this heavier quant, expert/KV offload may be necessary at 262K context.
+
+Each quant/PLE combination has separate runtime state under
+`strata-data/swift-profiles/<quant>-<ple>/`, preventing stale packs/configs.
+The original `strata-data/swift/` is left intact but not automatically reused
+(the first start of a new profile downloads its own files). Do not delete it
+unless you no longer need it. Changing auxiliary source for an existing profile
+requires moving that profile aside. Use an explicit API key to keep the same key
+across profiles. The original Unsloth profile remains unchanged.
 
 To switch back, set `STRATA_MODEL_VARIANT=unsloth` and run
 `docker compose up -d --build`. Do not delete the data directory.
@@ -112,6 +123,8 @@ All variables live in `.env` (see `.env.example`):
 | Variable | Default | Description |
 | --- | --- | --- |
 | `STRATA_MODEL_VARIANT` | `unsloth` | Model profile: unsloth or swift. |
+| `STRATA_MODEL_QUANT` | `GSQ-RCO-IQ3_S` | Swift model quant only. |
+| `STRATA_PLE_QUANT` | `BF16` | Swift PLE quant only; select Q8_0 for UD Q4_K_S. |
 | `STRATA_SWIFT_AUX_REPO` | *(empty)* | Optional explicit compatible auxiliary repo for Swift. |
 | `STRATA_GPU_ID` | `0` | NVIDIA GPU index used by the container (see `nvidia-smi`). |
 | `STRATA_BIND` | `127.0.0.1` | Host bind address. Use `0.0.0.0` only with a strong API key and a firewall. |

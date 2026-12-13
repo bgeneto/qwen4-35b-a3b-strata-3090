@@ -1,4 +1,4 @@
-"""Prepare the Swift IQ3_S GGUF layout without modifying the Unsloth data."""
+"""Resolve Swift GGUF sources and prepare a private Strata catalog layout."""
 import json
 import os
 from pathlib import Path
@@ -6,8 +6,23 @@ from pathlib import Path
 from huggingface_hub import HfApi, hf_hub_download
 
 ROOT = Path("/data/swift/checkpoint")
-REPO = "ukisai/Swift-Qwen4-35B-A3B-GSQ-RCO-GGUF"
-SUFFIX = "-IQ3_S-00001-of-00002.gguf"
+UD_REPO = "ukisai/Swift-Qwen4-35B-A3B-GGUF"
+GSQ_REPO = "ukisai/Swift-Qwen4-35B-A3B-GSQ-RCO-GGUF"
+UD_QUANTS = {"Q4_K_S": "UD-Q4_K_XL", "Q4_K_M": "UD-Q4_K_XL",
+             "Q4_K_XL": "UD-Q4_K_XL", "IQ4_XS": "UD-IQ4_XS"}
+GSQ_QUANTS = {"GSQ-RCO-IQ2_S", "GSQ-RCO-IQ3_XXS", "GSQ-RCO-IQ3_S"}
+PLE_CATALOG = {"IQ4_NL": "UD-Q4_K_XL", "Q5_1": "UD-Q5_K_XL",
+               "Q8_0": "UD-Q6_K_XL"}
+
+
+def selection():
+    quant = os.environ.get("STRATA_MODEL_QUANT", "GSQ-RCO-IQ3_S")
+    ple = os.environ.get("STRATA_PLE_QUANT", "BF16")
+    if quant in UD_QUANTS and ple in PLE_CATALOG:
+        return quant, ple, UD_REPO, UD_QUANTS[quant]
+    if quant in GSQ_QUANTS and ple in {"BF16", "Q8_0"}:
+        return quant, ple, GSQ_REPO, quant
+    raise ValueError(f"Unsupported Swift combination: {quant} / {ple}")
 
 
 def unique(files, predicate, description):
@@ -17,71 +32,94 @@ def unique(files, predicate, description):
     return matches[0]
 
 
-def gguf_ok(path):
+def gguf_ok(path, size=None):
     try:
         with path.open("rb") as handle:
-            return handle.read(4) == b"GGUF" and path.stat().st_size > 1024
+            actual = path.stat().st_size
+            return handle.read(4) == b"GGUF" and actual > 1024 and (size is None or actual == size)
     except OSError:
         return False
 
 
+def alias(name, target):
+    link = ROOT / name
+    if link == target:
+        return
+    if not link.exists() and not link.is_symlink():
+        link.symlink_to(os.path.relpath(target, link.parent))
+    if link.resolve() != target.resolve() or not gguf_ok(link):
+        raise RuntimeError(f"Conflicting or invalid checkpoint alias: {link}")
+    print(f"Checkpoint alias: {link.name} -> {target.relative_to(ROOT)}", flush=True)
+
+
 def main():
+    quant, ple_quant, repo, catalog = selection()
     ROOT.mkdir(parents=True, exist_ok=True)
     manifest = ROOT / "sources.json"
     vision = os.environ.get("VISION", "off").lower() not in ("off", "0", "false", "no")
-    aux_repo = os.environ.get("STRATA_SWIFT_AUX_REPO") or REPO
+    aux_repo = os.environ.get("STRATA_SWIFT_AUX_REPO") or repo
+    identity = dict(quant=quant, ple_quant=ple_quant, repo=repo, aux_repo=aux_repo)
     if manifest.exists():
         sources = json.loads(manifest.read_text())
-        if sources["aux_repo"] != aux_repo:
-            raise RuntimeError("Auxiliary repo changed: use a fresh Swift data directory to avoid stale packs")
+        if any(sources.get(k) != v for k, v in identity.items()):
+            raise RuntimeError("Checkpoint identity changed; use a fresh Swift profile directory")
     else:
         api = HfApi()
-        revision = api.model_info(REPO).sha
-        files = api.list_repo_files(REPO, revision=revision)
-        core = unique(files, lambda n: "/" not in n and n.endswith(SUFFIX), "Swift IQ3_S first shard")
-        aux_revision = revision if aux_repo == REPO else api.model_info(aux_repo).sha
-        aux_files = files if aux_repo == REPO else api.list_repo_files(aux_repo, revision=aux_revision)
-        ple = unique(aux_files, lambda n: n.startswith("ngram/") and n.endswith(("BF16.gguf", "BF16.gguf_file")), "BF16 PLE table")
+        info = api.model_info(repo, files_metadata=True)
+        revision = info.sha
+        aux_info = info if aux_repo == repo else api.model_info(aux_repo, files_metadata=True)
+        files = {s.rfilename: s.size for s in info.siblings}
+        aux_files = {s.rfilename: s.size for s in aux_info.siblings}
+        if quant in UD_QUANTS:
+            core = f"{quant}/Swift-Qwen4-35B-A3B-{quant}-00001-of-00002.gguf"
+            # Use the standalone table of the Swift derivative, not the bundled IQ4_NL shard.
+            ple = unique(aux_files, lambda n: n.startswith(("engram/", "ngram/"))
+                         and n.endswith((f"-{ple_quant}.gguf", f"-{ple_quant}.gguf_file")),
+                         f"{ple_quant} PLE table")
+        else:
+            core = unique(files, lambda n: "/" not in n and n.endswith(
+                f"-{quant.removeprefix('GSQ-RCO-')}-00001-of-00002.gguf"), "Swift GSQ first shard")
+            ple = unique(aux_files, lambda n: n.startswith(("ngram/", "engram/"))
+                         and n.endswith((f"-{ple_quant}.gguf", f"-{ple_quant}.gguf_file")),
+                         f"{ple_quant} PLE table")
+        if core not in files:
+            raise RuntimeError(f"Missing Swift model file: {core}")
         projectors = [n for n in aux_files if "/" not in n and n.startswith("mmproj") and n.endswith("BF16.gguf")]
-        sources = dict(revision=revision, core=core, aux_repo=aux_repo,
-                       aux_revision=aux_revision, ple=ple, projectors=projectors)
-        # Persist the resolved revisions before downloading; restarts resume the same snapshot.
+        sources = dict(identity, revision=revision, aux_revision=aux_info.sha,
+                       core=core, ple=ple, projectors=projectors,
+                       core_size=files[core], ple_size=aux_files[ple],
+                       projector_sizes={n: aux_files[n] for n in projectors})
         tmp = manifest.with_suffix(".tmp")
         tmp.write_text(json.dumps(sources, indent=2) + "\n")
         tmp.replace(manifest)
 
-    def download(repo, revision, name):
-        path = ROOT / name
-        if not gguf_ok(path):
-            path = Path(hf_hub_download(repo, filename=name, revision=revision, local_dir=ROOT))
-        if not gguf_ok(path):
-            raise RuntimeError(f"Invalid GGUF: {path}")
+    def download(source, revision, name, size):
+        # Separate repository/revision identities even if two files have the same basename.
+        dest = ROOT / "downloads" / source.replace("/", "--") / revision
+        path = dest / name
+        if not gguf_ok(path, size):
+            path = Path(hf_hub_download(source, filename=name, revision=revision, local_dir=dest))
+        if not gguf_ok(path, size):
+            raise RuntimeError(f"Invalid or incomplete GGUF: {path}")
         return path
 
-    print(f"Swift checkpoint: {REPO}@{sources['revision']}", flush=True)
-    core = download(REPO, sources["revision"], sources["core"])
-    ple = download(sources["aux_repo"], sources["aux_revision"], sources["ple"])
-    # Control resolves the selected catalog quant by its original ISTA filenames,
-    # even with a custom model directory. Keep the downloaded Swift files intact
-    # and expose the expected names as relative symlinks.
-    def alias(name, target):
-        link = ROOT / name
-        if link == target:
-            return
-        if not link.exists() and not link.is_symlink():
-            link.symlink_to(target.relative_to(ROOT))
-        if link.resolve() != target.resolve() or not gguf_ok(link):
-            raise RuntimeError(f"Conflicting or invalid checkpoint alias: {link}")
-        print(f"Checkpoint alias: {link.name} -> {target.relative_to(ROOT)}", flush=True)
-
-    stem = "Qwen4-35B-A3B-GSQ-RCO-IQ3_S"
+    print(f"Swift {quant} / PLE {ple_quant}: {repo}@{sources['revision']}", flush=True)
+    core = download(repo, sources["revision"], sources["core"], sources["core_size"])
+    ple = download(aux_repo, sources["aux_revision"], sources["ple"], sources["ple_size"])
+    stem = "Qwen4-35B-A3B-" + catalog
     alias(stem + "-00001-of-00002.gguf", core)
     alias(stem + "-00002-of-00002.gguf", ple)
-    alias(core.name.replace("-00001-of-00002.gguf", "-00002-of-00002.gguf"), ple)
+    # Control uses the shared PLE filename before looking for a quant-specific shard.
+    if ple_quant in PLE_CATALOG:
+        alias("Qwen4-35B-A3B-" + PLE_CATALOG[ple_quant] + "-00002-of-00002.gguf", ple)
+    else:
+        alias("Qwen4-35B-A3B-ngram-BF16.gguf", ple)
     if vision:
         projector = unique(sources["projectors"], lambda n: True, "BF16 vision projector")
-        download(sources["aux_repo"], sources["aux_revision"], projector)
-    print(f"Swift GGUF ready: {core}", flush=True)
+        target = download(aux_repo, sources["aux_revision"], projector,
+                          sources["projector_sizes"][projector])
+        alias("mmproj-BF16.gguf", target)
+    print(f"Swift GGUF ready: {core}; PLE: {ple}", flush=True)
 
 
 if __name__ == "__main__":

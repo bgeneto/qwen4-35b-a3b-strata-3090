@@ -23,6 +23,8 @@ services:
               device_ids: ["${STRATA_GPU_ID:-0}"]
               capabilities: [gpu]
     environment:
+      STRATA_MODEL_QUANT: "${STRATA_MODEL_QUANT:-GSQ-RCO-IQ3_S}"
+      STRATA_PLE_QUANT: "${STRATA_PLE_QUANT:-BF16}"
       STRATA_SWIFT_AUX_REPO: "${STRATA_SWIFT_AUX_REPO:-}"
       FAMILY: qwen4-35b-a3b
       MODEL: UD-IQ4_XS
@@ -39,4 +41,6 @@ services:
       - "${STRATA_BIND:-127.0.0.1}:${STRATA_PORT:-8080}:8080"
     volumes:
       - ./strata-data:/data
+      # Separate complete runtime state per quant/PLe pair (old swift/ remains untouched).
+      - ./strata-data/swift-profiles/${STRATA_MODEL_QUANT:-GSQ-RCO-IQ3_S}-${STRATA_PLE_QUANT:-BF16}:/data/swift
 
