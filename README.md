@@ -152,10 +152,14 @@ All variables live in `.env` (see `.env.example`):
 | `STRATA_PARALLEL` | `1` | Simultaneous request slots (1–8). |
 | `STRATA_VISION` | `off` | Vision mode: `off`, `on`, `gpu` or `cpu`. |
 | `STRATA_API_KEY` | *(empty)* | Bearer token clients must send. Empty = generated and persisted in the volume. |
-| `STRATA_VERSION` | `0.2.36` | Pinned upstream release tag (without v). |
-| `STRATA_CONTROL_VERSION` | `0.1.87` | Control package in the selected release. |
-| `STRATA_Q4_LITE_VERSION` | `0.1.84` | Qwen4 engine package in the selected release. |
-| `STRATA_Q4_LITE_RELEASE_VERSION` | `0.2.34` | Release tag holding the `q4_lite` archive (when older than `STRATA_VERSION`). |
+| `STRATA_VERSION` | `0.2.36` | Upstream app release (without v); also selects the entrypoint scripts. Managed by `scripts/update-strata.sh`. |
+| `STRATA_CONTROL_VERSION` | `0.1.87` | Control package version. Managed by `scripts/update-strata.sh`. |
+| `STRATA_CONTROL_RELEASE_VERSION` | `0.2.36` | Release tag holding the Control archive. |
+| `STRATA_Q4_LITE_VERSION` | `0.1.84` | Qwen4 (`q4_lite`) engine package version. |
+| `STRATA_Q4_LITE_RELEASE_VERSION` | `0.2.34` | Release tag holding the `q4_lite` archive (may be older than `STRATA_VERSION`). |
+| `STRATA_ENGINE_VERSION` | `0.1.84` | General engine package version (used by the upstream startup check). |
+| `STRATA_ENGINE_RELEASE_VERSION` | `0.2.34` | Release tag holding the general engine archive. |
+| `STRATA_MIN_NVIDIA_DRIVER` | *(empty)* | Oldest host NVIDIA driver the engine accepts; the container refuses to start below it. The package's own `engine-component.json` value wins when present. |
 | `STRATA_MODEL` | `UD-IQ4_XS` | Model build for the default profile (e.g. `UD-IQ4_XS`, `GSQ-RCO-Q4_K_S`, `GSQ-RCO-Q3_K_XL`, `GSQ-RCO-Q3_K`). |
 | `STRATA_PRESET` | `qwen4-3090` | Saved preset name (use a separate name when switching models). |
 | `STRATA_PLE_IO` | `ram` | PLE table I/O mode: `ram` (64–128 GB host RAM), `direct`, or `auto` / `mmap` (32 GB hosts). |
@@ -167,6 +171,30 @@ All variables live in `.env` (see `.env.example`):
 | `STRATA_SPEC_COST` | *(empty)* | Optional cost-aware spec depth controller (`1` to enable). |
 | `STRATA_EXTRA_SET` | *(empty)* | Extra space-separated `strata launch --set KEY=VALUE` flags (e.g. `mmap-experts=on kv-resident=0`). |
 | `STRATA_CUDA_VARIANT` | `cuda12` | Strata engine build: `cuda12` or `cuda13`. |
+
+### Updating Strata components
+
+The component versions above are not meant to be edited by hand. Run
+`scripts/update-strata.sh` to read upstream's update feed
+(`strata-feed.json` of the latest release), resolve the newest published
+packages for `linux-x86_64` and your `STRATA_CUDA_VARIANT`, and write the
+resulting pins into `.env` (a `.env.bak` backup is kept). Docker still receives
+explicit versions, so the layer cache is invalidated exactly when a version
+changes and the image tag shows the real versions.
+
+```bash
+scripts/update-strata.sh --check      # print old -> new; exit 10 if updates exist
+scripts/update-strata.sh --dry-run    # print old -> new, write nothing
+scripts/update-strata.sh              # update .env
+scripts/update-strata.sh --build      # update .env, then docker compose build
+```
+
+The script stops without writing anything when the feed has no package for your
+CUDA variant, when the `q4_lite` engine does not support `STRATA_REQUIRE_ARCH`
+(default `sm_86`, the RTX 3090) or when it needs a newer Control than the one
+published. Other options: `--env-file PATH`, `--feed FILE` and the
+`STRATA_FEED_URL` variable. The CUDA variant itself is never changed. Use
+`cuda13` with NVIDIA driver 580.65+ and `cuda12` with 575.51+.
 
 The 3090-specific engine settings (`DRAFTING=mtp`, `KV=int8`, `TUNE=skip`,
 `PRESET=qwen4-3090`, PLE/conversation-cache tuning) are defined in

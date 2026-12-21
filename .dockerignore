@@ -4,6 +4,7 @@
 *
 !Dockerfile
 
+!driver-preflight.sh
 !swift-download.py
 !swift-entrypoint.sh
 
