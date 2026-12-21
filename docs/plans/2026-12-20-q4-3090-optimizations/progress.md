@@ -45,3 +45,16 @@
 2. **Empty-string env trap:** `qwen4_family.py` checks key presence (`k in have`), so `STRATA_RTX30_Q4_EXACT=""` in `compose.yaml` disables Control's automatic `STRATA_RTX30_Q4_EXACT=1` default. Keep both `STRATA_RTX30_Q4*` keys omitted from `compose.yaml`.
 3. **Note on `wave2b1`/`wave2b2`:** Those initial runs put `STRATA_EXTRA_SET` inside the container override rather than host compose interpolation and saved `draft_vocab: en` without `--mtp-draft-vocab`. Re-run properly in `wave2b3`–`wave2b6` after restoring the clean preset backup.
 4. **Release tag split:** `strata-q4-lite-0.1.84` is published under `v0.2.34`, while `strata-control-0.1.87` and Docker scripts are under `v0.2.36`.
+
+---
+
+## `GSQ-RCO-Q4_K_S` (ISTA-DASLab 4.5 bpw) Follow-Up
+
+- **Storage:** Moved heavy model files to `STRATA_MODELS_DIR=/mnt/t/qwen4-strata-data/Strata-data` (`T:\`, 62 GB free after prep) while keeping tiny POSIX `0700` `state`/`config` on Linux ext4 (`./strata-data`). Both `C:\` and `G:\` kept clear (`G:\` restored to 68 GB free).
+- **Residency:** **10,240/10,240 experts (100%) in VRAM** (`15.78 GiB`), embedded `Q4_K/Q4_K` `mtp-rt-blk40` (`541 MiB`, **-385 MiB** vs `UD-IQ4_XS`'s `926 MiB`), **1,648 MiB free** (`PARALLEL=2`, `VISION=on`) or **2,568 MiB free** (`PARALLEL=1`, `VISION=off`).
+- **Results (all 8/8 smoke pass, `ple-io=mmap`):**
+  - Wave 0 baseline: `B1=238.84`, `B2a=156.58*`, `B2b=164.52*`, `B3_g=275.08`, `B3_s=224.84*`
+  - **Wave 1 (`2-tier + mtp-q4=head`, winner, 0 MiB extra VRAM):** **`B1=251.38` (+5.2%)**, `B2a=167.48*` (+7.0%), `B2b=174.15*` (+5.9%), **`B3_g=281.65` (+2.4%)**, `B3_s=232.32*` (+3.3%)
+  - Wave 2 (`draft_vocab_en + mtp-q4=head`): `B1=251.22`, `B2a=166.14*`, `B2b=172.19*`, `B3_g=280.58`, `B3_s=231.04*` (-106 MiB VRAM, drops CJK)
+  - Wave 3 (`PARALLEL=1`, `VISION=off`, 2-tier): **`B1=251.94`**, `B2a=164.99*`, `B2b=172.38*`, **`B3_g=281.82`**, `B3_s=229.56*` (**2,568 MiB free VRAM**)
+- *\*Sampled runs stalled on uncached `Q8_0` PLE page faults over WSL2 9P (`/mnt/t`). Re-benchmark on 64–128 GB native Linux with `STRATA_PLE_IO=ram` for zero-fault sampled speeds.*

@@ -43,28 +43,31 @@ services:
       STRATA_SEED: "${STRATA_SEED:-}"
       STRATA_REASONING_EFFORT: "${STRATA_REASONING_EFFORT:-}"
       FAMILY: qwen4-35b-a3b
-      MODEL: UD-IQ4_XS
+      MODEL: "${STRATA_MODEL:-UD-IQ4_XS}"
       CONTEXT: "${STRATA_CONTEXT:-262144}"
       KV: int8
       PARALLEL: "${STRATA_PARALLEL:-1}"
       VISION: "${STRATA_VISION:-off}"
       DRAFTING: mtp
       TUNE: skip
-      PRESET: qwen4-3090
+      PRESET: "${STRATA_PRESET:-qwen4-3090}"
       API_KEY: "${STRATA_API_KEY:-}"
       STRATA_MTP_2TIER_VOCAB: "${STRATA_MTP_2TIER_VOCAB:-1}"
-      STRATA_SET: "ple-io=ram conversation-cache-mib=16384 conversation-cache-slots=16 mtp-draft-vocab=/opt/strata/terminal/data/draft_vocab.bin mtp-q4=head ${STRATA_EXTRA_SET:-}"
+      STRATA_SET: "ple-io=${STRATA_PLE_IO:-ram} conversation-cache-mib=16384 conversation-cache-slots=16 mtp-draft-vocab=/opt/strata/terminal/data/draft_vocab.bin mtp-q4=head ${STRATA_EXTRA_SET:-}"
       # NOTE: Do NOT set STRATA_RTX30_Q4 / STRATA_RTX30_Q4_EXACT to empty string here;
       # Strata 0.2.36 Control checks key presence (not value) to auto-enable
       # STRATA_RTX30_Q4_EXACT=1 on single 20+ GiB RTX 30 (sm_86) GPUs.
     ports:
       - "${STRATA_BIND:-127.0.0.1}:${STRATA_PORT:-8080}:8080"
     volumes:
-      - ./strata-data:/data
+      - ${STRATA_DATA_DIR:-./strata-data}:/data
+      # Heavy model weights, packs, and caches (point to another drive on WSL2 while
+      # keeping tiny POSIX mode-0700 state/config on Linux ext4).
+      - ${STRATA_MODELS_DIR:-${STRATA_DATA_DIR:-./strata-data}/Strata-data}:/data/Strata-data
       # Separate complete runtime state per quant/PLe pair (old swift/ remains untouched).
-      - ./strata-data/swift-profiles/${STRATA_MODEL_QUANT:-GSQ-RCO-IQ3_S}-${STRATA_PLE_QUANT:-BF16}:/data/swift
+      - ${STRATA_DATA_DIR:-./strata-data}/swift-profiles/${STRATA_MODEL_QUANT:-GSQ-RCO-IQ3_S}-${STRATA_PLE_QUANT:-BF16}:/data/swift
       # Separate run configs and presets, but reuse downloaded weights and packs.
-      - ./strata-data/swift-profiles/${STRATA_MODEL_QUANT:-GSQ-RCO-IQ3_S}-${STRATA_PLE_QUANT:-BF16}/mtp-configs/${STRATA_MTP_SOURCE:-embedded}-${STRATA_MTP_EXPERTS:-native}/install:/data/swift/install
-      - ./strata-data/swift-profiles/${STRATA_MODEL_QUANT:-GSQ-RCO-IQ3_S}-${STRATA_PLE_QUANT:-BF16}/mtp-configs/${STRATA_MTP_SOURCE:-embedded}-${STRATA_MTP_EXPERTS:-native}/state:/data/swift/state
-      - ./strata-data/swift-profiles/${STRATA_MODEL_QUANT:-GSQ-RCO-IQ3_S}-${STRATA_PLE_QUANT:-BF16}/mtp-configs/${STRATA_MTP_SOURCE:-embedded}-${STRATA_MTP_EXPERTS:-native}/config:/data/swift/config
+      - ${STRATA_DATA_DIR:-./strata-data}/swift-profiles/${STRATA_MODEL_QUANT:-GSQ-RCO-IQ3_S}-${STRATA_PLE_QUANT:-BF16}/mtp-configs/${STRATA_MTP_SOURCE:-embedded}-${STRATA_MTP_EXPERTS:-native}/install:/data/swift/install
+      - ${STRATA_DATA_DIR:-./strata-data}/swift-profiles/${STRATA_MODEL_QUANT:-GSQ-RCO-IQ3_S}-${STRATA_PLE_QUANT:-BF16}/mtp-configs/${STRATA_MTP_SOURCE:-embedded}-${STRATA_MTP_EXPERTS:-native}/state:/data/swift/state
+      - ${STRATA_DATA_DIR:-./strata-data}/swift-profiles/${STRATA_MODEL_QUANT:-GSQ-RCO-IQ3_S}-${STRATA_PLE_QUANT:-BF16}/mtp-configs/${STRATA_MTP_SOURCE:-embedded}-${STRATA_MTP_EXPERTS:-native}/config:/data/swift/config
 

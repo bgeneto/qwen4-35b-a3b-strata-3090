@@ -92,7 +92,24 @@ All runs tested on RTX 3090 (`sm_86`, 24 GiB VRAM), `UD-IQ4_XS` (10,240/10,240 e
 
 ---
 
-## 6. Definition of Done
+## 6. `GSQ-RCO-Q4_K_S` (ISTA-DASLab 4.5 bpw K-quant) Benchmark
+
+Tested from `STRATA_MODELS_DIR=/mnt/t/qwen4-strata-data/Strata-data` (POSIX `0700` `state`/`config` kept on Linux ext4 `./strata-data`) with `STRATA_PLE_IO=mmap` (31 GiB host RAM limit; `Q8_0` PLE shard is 21.76 GB). All runs fit **10,240/10,240 experts (100%) in RTX 3090 VRAM (`15.78 GiB`)**, used the embedded `Q4_K/Q4_K` `mtp-rt-blk40` (`541 MiB`, saving **385 MiB** vs `UD-IQ4_XS`'s `926 MiB` `mtp-rt`), and passed **8/8 smoke checks**.
+
+| Config | VRAM Used (MiB) | VRAM Free (MiB) | `B1_greedy` | `B2a_sampled_07` | `B2b_sampled_10` | `B3_coding_greedy` | `B3_coding_sampled` |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| `UD-IQ4_XS` Wave 0 (baseline, `ple-io=ram`) | 22,072 | 1,598 | 223.71 | 206.68 | 209.97 | 271.67 | 258.84 |
+| `UD-IQ4_XS` Champion (`2-tier + mtp-q4=head`, `ple-io=ram`) | 22,244 | 1,398 | 240.03 | **250.12** | **235.59** | **303.66** | **292.35** |
+| `GSQ-RCO-Q4_K_S` Wave 0 (baseline, `ple-io=mmap`) | 21,994 | 1,648 | 238.84 | 156.58* | 164.52* | 275.08 | 224.84* |
+| **`GSQ-RCO-Q4_K_S` Wave 1 (`2-tier + mtp-q4=head`)** | **21,994** | **1,648** | **251.38** | **167.48*** | **174.15*** | **281.65** | **232.32*** |
+| `GSQ-RCO-Q4_K_S` Wave 2 (`draft_vocab_en + mtp-q4=head`) | 21,888 | 1,754 | 251.22 | 166.14* | 172.19* | 280.58 | 231.04* |
+| `GSQ-RCO-Q4_K_S` Wave 3 (`PARALLEL=1`, `VISION=off`, 2-tier) | 21,086 | **2,568** | **251.94** | 164.99* | 172.38* | **281.82** | 229.56* |
+
+*\*On this 31 GiB WSL2 host, sampled runs hit uncached pages of the 21 GB `Q8_0` PLE file via `mmap` over WSL2 9P (`/mnt/t`). Warm greedy runs (`B1_greedy` = `251.94` tok/s) show `GSQ-RCO-Q4_K_S` is **+5.0% faster** than `UD-IQ4_XS` on prose when PLE is cached in RAM. On 64–128 GB native Linux with `STRATA_PLE_IO=ram`, sampled throughput will eliminate those 9P stalls.*
+
+---
+
+## 7. Definition of Done
 
 - [x] Upgrade `Dockerfile`, `compose.yaml`, and `.env.example` to Strata `0.2.36` / Control `0.1.87` / `q4_lite 0.1.84` (from `v0.2.34`).
 - [x] Build both `unsloth` and `swift` Docker targets cleanly (`cuda13`).

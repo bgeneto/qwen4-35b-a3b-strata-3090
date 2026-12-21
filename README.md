@@ -154,6 +154,11 @@ All variables live in `.env` (see `.env.example`):
 | `STRATA_CONTROL_VERSION` | `0.1.87` | Control package in the selected release. |
 | `STRATA_Q4_LITE_VERSION` | `0.1.84` | Qwen4 engine package in the selected release. |
 | `STRATA_Q4_LITE_RELEASE_VERSION` | `0.2.34` | Release tag holding the `q4_lite` archive (when older than `STRATA_VERSION`). |
+| `STRATA_MODEL` | `UD-IQ4_XS` | Model build for the default profile (e.g. `UD-IQ4_XS`, `GSQ-RCO-Q4_K_S`, `GSQ-RCO-Q3_K_XL`, `GSQ-RCO-Q3_K`). |
+| `STRATA_PRESET` | `qwen4-3090` | Saved preset name (use a separate name when switching models). |
+| `STRATA_PLE_IO` | `ram` | PLE table I/O mode: `ram` (64–128 GB host RAM), `direct`, or `auto` / `mmap` (32 GB hosts). |
+| `STRATA_DATA_DIR` | `./strata-data` | Host dir for POSIX runtime state/config (keep on Linux ext4 on WSL2). |
+| `STRATA_MODELS_DIR` | `${STRATA_DATA_DIR}/Strata-data` | Host dir for heavy weights/packs/caches (can point to another drive on WSL2). |
 | `STRATA_MTP_2TIER_VOCAB` | `1` | Enable 2-tier MTP draft head (40K English/code Tier 0, 106K CJK Tier 1) with `draft_vocab.bin`. |
 | `STRATA_CUDA_VARIANT` | `cuda12` | Strata engine build: `cuda12` or `cuda13`. |
 
@@ -253,6 +258,29 @@ Measured on RTX 3090 (`UD-IQ4_XS`, 10,240/10,240 experts in VRAM, 64K ctx, INT8 
 | `B2b_sampled_10` | 209.97 tok/s | **235.59 tok/s** | **+12.2%** |
 | `B3_coding_greedy` | 271.67 tok/s | **303.66 tok/s** | **+11.8%** |
 | `B3_coding_sampled` | 258.84 tok/s | **292.35 tok/s** | **+12.9%** |
+
+### ISTA-DASLab `GSQ-RCO-Q4_K_S` (4.5 bpw K-quant)
+
+To run ISTA-DASLab's scalar K-quant build (natively supported in Strata `0.2.36`) with its own
+embedded `Q4_K/Q4_K` MTP draft layer (`541 MiB` vs `926 MiB` for `UD-IQ4_XS`'s `Q8_0/Q8_0`):
+
+```dotenv
+STRATA_MODEL=GSQ-RCO-Q4_K_S
+STRATA_PRESET=qwen4-3090-gsq-q4ks
+STRATA_PLE_IO=ram    # use mmap/direct on 32 GB hosts
+# Optional on WSL2: keep weights on another drive while keeping POSIX 0700 state on ext4
+# STRATA_MODELS_DIR=/mnt/t/qwen4-strata-data/Strata-data
+```
+
+Measured on RTX 3090 (`GSQ-RCO-Q4_K_S`, 10,240/10,240 experts in VRAM at `15.78 GiB`, 64K ctx, INT8 KV, `ple-io=mmap` from `/mnt/t` on 31 GiB host):
+
+| Config | Free VRAM | `B1_greedy` | `B2a_sampled_07` | `B2b_sampled_10` | `B3_coding_greedy` | `B3_coding_sampled` |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Baseline (`0.2.36` default) | 1,648 MiB | 238.84 | 156.58* | 164.52* | 275.08 | 224.84* |
+| **Champion (`2-tier + mtp-q4=head`)** | **1,648 MiB** | **251.38 (+5.2%)** | **167.48*** | **174.15*** | **281.65 (+2.4%)** | **232.32*** |
+| Max-VRAM (`PARALLEL=1`, `VISION=off`) | **2,568 MiB** | **251.94** | 164.99* | 172.38* | **281.82** | 229.56* |
+
+*\*Sampled runs on this 31 GiB WSL2 host stalled on uncached 21 GB `Q8_0` PLE pages over 9P; warm greedy prose hit **251.94 tok/s** (+5.0% faster than `UD-IQ4_XS`). Use `STRATA_PLE_IO=ram` on 64–128 GB native Linux hosts.*
 
 ### Measured and not adopted
 
