@@ -1,6 +1,6 @@
 # Plan: Strata 0.2.36 Upgrade & RTX 3090 Optimization Audit/Benchmarking (`qwen4-35b-a3b-strata-3090`)
 
-- **Status:** `in_progress`
+- **Status:** `done`
 - **Created:** 2026-12-20
 - **Branch:** `plan/q4-3090-optimizations` (from `main` `14f0a83`)
 - **Target Repo:** `bgeneto/qwen4-35b-a3b-strata-3090`
@@ -71,16 +71,33 @@ Every wave runs against the previous **champion** configuration with zero Docker
 
 ## 5. Experiment Log
 
-*(Updated after each wave completes.)*
+All runs tested on RTX 3090 (`sm_86`, 24 GiB VRAM), `UD-IQ4_XS` (10,240/10,240 experts resident in VRAM), 64K ctx, INT8 KV, `--batch 2`, vision CPU, `--repeats 3` (`scripts/q4_bench_suite.py`). Every run passed **8/8 smoke checks**.
+
+| Run | Config | VRAM Used (MiB) | `B1_greedy` | `B2a_sampled_07` | `B2b_sampled_10` | `B3_coding_greedy` | `B3_coding_sampled` | Decision |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | --- |
+| `wave0-baseline` | stock `0.2.36` (`SM86_PERF` + `RTX30_Q4_EXACT=1` auto-ON) | 22072 | 223.71 | 206.68 | 209.97 | 271.67 | 258.84 | BASELINE |
+| `wave1a-spec-prob` | `STRATA_SPEC_PROB=1` (non-exact under `--batch 2`) | 22074 | 225.09 | 206.31 | 215.84 | 272.85 | 260.54 | DROP (`< +5%`, non-exact) |
+| `wave1b-coupled-gumbel` | `STRATA_SPEC_COUPLED=1 STRATA_SPEC_GUMBEL=1` | 22074 | 224.26 | 200.71 | 208.22 | 274.16 | 247.45 | DROP (regression) |
+| `wave1c-spec-prob-top` | `STRATA_SPEC_PROB=1 STRATA_SPEC_PROB_GATE=top` | 22074 | 223.93 | 213.32 | 212.01 | 272.88 | 254.39 | DROP (`< +5%`, `-1.7%` coding) |
+| `wave2a-2tier-vocab` | `STRATA_MTP_2TIER_VOCAB=1` (no `draft_vocab.bin`) | 22072 | 223.38 | 205.79 | 209.71 | 271.92 | 258.36 | NO-OP (needs `draft_vocab.bin`) |
+| `wave2b3-mtp-q4-proj-real` | `--mtp-q4 proj` | 22094 | 210.73 | 218.84 | 210.43 | 266.14 | 257.52 | DROP (`-5.8%` `B1`, `+21 MiB`) |
+| `wave2b4-dvocab-en` | `--mtp-draft-vocab draft_vocab_en.bin` | 22138 | 236.25 | 249.83 | 229.24 | 303.02 | 290.55 | STRONG (`+5.6%` to `+20.9%`) |
+| `wave2b5-dvocab-en-q4head` | `draft_vocab_en.bin` + `--mtp-q4 head` | 22138 | 240.36 | 249.89 | 235.83 | 303.08 | 290.65 | STRONG (`+7.4%` to `+20.9%`) |
+| **`wave2b6-dvocab-2tier-q4head`** | **`draft_vocab.bin` + `--mtp-q4 head` + `STRATA_MTP_2TIER_VOCAB=1`** | **22244** | **240.03** | **250.12** | **235.59** | **303.66** | **292.35** | **KEEP (CHAMPION: `+7.3%` to `+21.0%` + CJK)** |
+| `wave3-ablate-sm86-off` | ablation: `STRATA_SM86_PERF=0` | 22080 | 189.33 | 192.50 | 191.86 | 229.94 | 225.87 | PROVES default `SM86_PERF` = `+7.4%..+18.2%` |
+| `wave4a-ablate-rtx30-exact-off` | ablation: `STRATA_RTX30_Q4_EXACT=0` | 22410 | 215.98 | 199.88 | 202.21 | 264.14 | 249.83 | PROVES default `RTX30_Q4_EXACT=1` = `+2.8%..+3.8%` |
+| `wave4b-rtx30-fast` | `STRATA_RTX30_Q4=1` (fast mode) | 22070 | 133.30 | 160.46 | 145.28 | 235.97 | 210.18 | DROP (**`-13.1%` to `-40.4%`**) |
+| `wave5a-q4-arch-exact` | `STRATA_Q4_ARCH_EXACT=1` | 22072 | 223.67 | 205.40 | 208.98 | 273.62 | 259.04 | DROP (flat) |
+| `wave5b-q4-arch-fast` | `STRATA_Q4_ARCH=1` | 22072 | 223.63 | 205.72 | 208.84 | 271.26 | 257.93 | DROP (flat) |
 
 ---
 
 ## 6. Definition of Done
 
-- [ ] Upgrade `Dockerfile`, `compose.yaml`, and `.env.example` to Strata `0.2.36` / Control `0.1.87` / `q4_lite 0.1.84` (from `v0.2.34`).
-- [ ] Build both `unsloth` and `swift` Docker targets cleanly (`cuda13`).
-- [ ] Run Wave 0 baseline (`--smoke` + `--bench --repeats 3`).
-- [ ] Run Waves 1–5 sequentially with explicit KEEP/DROP decisions.
-- [ ] Apply only kept defaults to `compose.yaml`, update `.env.example` and `README.md`.
-- [ ] Verify final committed compose config passes `--smoke` and stop test containers (`nvidia-smi` clean).
-- [ ] Commit cleanly on `plan/q4-3090-optimizations` (never commit/push to `main`/`master`).
+- [x] Upgrade `Dockerfile`, `compose.yaml`, and `.env.example` to Strata `0.2.36` / Control `0.1.87` / `q4_lite 0.1.84` (from `v0.2.34`).
+- [x] Build both `unsloth` and `swift` Docker targets cleanly (`cuda13`).
+- [x] Run Wave 0 baseline (`--smoke` + `--bench --repeats 3`).
+- [x] Run Waves 1–5 sequentially (plus `SM86_PERF=0` and `RTX30_Q4_EXACT=0` ablations) with explicit KEEP/DROP decisions.
+- [x] Apply only kept defaults to `compose.yaml`, update `.env.example` and `README.md`.
+- [x] Verify final committed compose config passes `--smoke` and stop test containers (`nvidia-smi` clean).
+- [x] Commit cleanly on `plan/q4-3090-optimizations` (never commit/push to `main`/`master`).

@@ -52,11 +52,11 @@ services:
       TUNE: skip
       PRESET: qwen4-3090
       API_KEY: "${STRATA_API_KEY:-}"
-      STRATA_SET: "ple-io=ram conversation-cache-mib=16384 conversation-cache-slots=16 ${STRATA_EXTRA_SET:-}"
+      STRATA_MTP_2TIER_VOCAB: "${STRATA_MTP_2TIER_VOCAB:-1}"
+      STRATA_SET: "ple-io=ram conversation-cache-mib=16384 conversation-cache-slots=16 mtp-draft-vocab=/opt/strata/terminal/data/draft_vocab.bin mtp-q4=head ${STRATA_EXTRA_SET:-}"
       # NOTE: Do NOT set STRATA_RTX30_Q4 / STRATA_RTX30_Q4_EXACT to empty string here;
       # Strata 0.2.36 Control checks key presence (not value) to auto-enable
       # STRATA_RTX30_Q4_EXACT=1 on single 20+ GiB RTX 30 (sm_86) GPUs.
-      # Pass optional wave flags via compose override / env when testing.
     ports:
       - "${STRATA_BIND:-127.0.0.1}:${STRATA_PORT:-8080}:8080"
     volumes:
