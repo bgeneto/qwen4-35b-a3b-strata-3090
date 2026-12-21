@@ -53,6 +53,9 @@ services:
       PRESET: "${STRATA_PRESET:-qwen4-3090}"
       API_KEY: "${STRATA_API_KEY:-}"
       STRATA_MTP_2TIER_VOCAB: "${STRATA_MTP_2TIER_VOCAB:-1}"
+      STRATA_MTP_SPEC: "${STRATA_MTP_SPEC:-}"
+      STRATA_SPEC_ADAPT_SM86: "${STRATA_SPEC_ADAPT_SM86:-}"
+      STRATA_SPEC_COST: "${STRATA_SPEC_COST:-}"
       STRATA_SET: "ple-io=${STRATA_PLE_IO:-ram} conversation-cache-mib=16384 conversation-cache-slots=16 mtp-draft-vocab=/opt/strata/terminal/data/draft_vocab.bin mtp-q4=head ${STRATA_EXTRA_SET:-}"
       # NOTE: Do NOT set STRATA_RTX30_Q4 / STRATA_RTX30_Q4_EXACT to empty string here;
       # Strata 0.2.36 Control checks key presence (not value) to auto-enable

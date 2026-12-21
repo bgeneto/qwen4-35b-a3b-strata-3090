@@ -103,9 +103,17 @@ Tested from `STRATA_MODELS_DIR=/mnt/t/qwen4-strata-data/Strata-data` (POSIX `070
 | `GSQ-RCO-Q4_K_S` Wave 0 (baseline, `ple-io=mmap`) | 21,994 | 1,648 | 238.84 | 156.58* | 164.52* | 275.08 | 224.84* |
 | **`GSQ-RCO-Q4_K_S` Wave 1 (`2-tier + mtp-q4=head`)** | **21,994** | **1,648** | **251.38** | **167.48*** | **174.15*** | **281.65** | **232.32*** |
 | `GSQ-RCO-Q4_K_S` Wave 2 (`draft_vocab_en + mtp-q4=head`) | 21,888 | 1,754 | 251.22 | 166.14* | 172.19* | 280.58 | 231.04* |
-| `GSQ-RCO-Q4_K_S` Wave 3 (`PARALLEL=1`, `VISION=off`, 2-tier) | 21,086 | **2,568** | **251.94** | 164.99* | 172.38* | **281.82** | 229.56* |
+| `GSQ-RCO-Q4_K_S` Wave 3 (`PARALLEL=1`, `VISION=off`, 2-tier) | 21,086 | **2,568** | 251.94 | 164.99* | 172.38* | 281.82 | 229.56* |
+| `GSQ-RCO-Q4_K_S` Wave 4 (`ple-io=ram`, `mmap-experts`, 40 GB WSL) | 21,994 | 1,648 | 251.60 | 201.60 | 206.68 | 281.47 | 255.41 |
+| `GSQ-RCO-Q4_K_S` Wave 5 (`+ kv-resident=0`) | 22,078 | 1,562 | **252.35** | 223.32 | **228.83** | 279.98 | 280.03 |
+| `GSQ-RCO-Q4_K_S` Wave 6A (`STRATA_SPEC_DEPTH=4` — no-op in `q4_lite`) | 22,078 | 1,562 | 251.82 | 223.06 | 228.51 | 278.97 | 278.55 |
+| `GSQ-RCO-Q4_K_S` Wave 6B (`ADAPT_SM86=1`, `SPEC_COST=1`, `--spec 3`) | 22,078 | 1,562 | 243.98 | 222.11 | 226.46 | 289.94 | 283.49 |
+| `GSQ-RCO-Q4_K_S` Wave 6C (`--spec 4`) | 22,092 | 1,558 | 234.11 | **239.76** | 216.06 | 302.38 | 301.93 |
+| `GSQ-RCO-Q4_K_S` Wave 6D (`--spec 5`) | 22,112 | 1,538 | 235.38 | 222.30 | 208.44 | 299.50 | 296.54 |
+| **`GSQ-RCO-Q4_K_S` Wave 6E (`--spec 4 + ADAPT_SM86 + SPEC_COST`)** | **22,092** | **1,558** | **245.28** | **232.86** | **227.93** | **308.69** | **302.95** |
+| `GSQ-RCO-Q4_K_S` Wave 6F (`--spec 5 + ADAPT_SM86 + SPEC_COST`, `P=1`) | **21,474** | **2,176** | 236.13 | 211.44 | 205.48 | **313.80** | 282.53 |
 
-*\*On this 31 GiB WSL2 host, sampled runs hit uncached pages of the 21 GB `Q8_0` PLE file via `mmap` over WSL2 9P (`/mnt/t`). Warm greedy runs (`B1_greedy` = `251.94` tok/s) show `GSQ-RCO-Q4_K_S` is **+5.0% faster** than `UD-IQ4_XS` on prose when PLE is cached in RAM. On 64–128 GB native Linux with `STRATA_PLE_IO=ram`, sampled throughput will eliminate those 9P stalls.*
+*\*On 31 GiB WSL2, sampled runs hit uncached pages of the 21 GB `Q8_0` PLE file via `mmap` over 9P (`/mnt/t`). With **39 GiB WSL RAM**, `ple-io=ram` + `mmap-experts=on` locks the full `Q8_0` PLE table in RAM (8.7 GiB headroom, < 1 MiB swap). Adding `kv-resident=0` (at 64K ctx) removes KV streaming and re-enables batched attention launches, and `--spec 4 + STRATA_SPEC_ADAPT_SM86=1 + STRATA_SPEC_COST=1` (**Wave 6E**) beats `UD-IQ4_XS` on coding greedy (**308.69 vs 303.66 tok/s**, +5.0 tok/s) and coding sampled (**302.95 vs 292.35 tok/s**, +10.6 tok/s) with a 263.54 tok/s 5-case average (vs 264.35). **Wave 6F** (`--spec 5`, `parallel=1`) hits **313.80 tok/s** median coding greedy (**314.72 peak**, **443.3 tok/s** `stream_sse`).*
 
 ---
 

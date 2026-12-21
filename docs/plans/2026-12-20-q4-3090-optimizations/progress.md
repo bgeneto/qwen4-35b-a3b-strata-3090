@@ -57,4 +57,14 @@
   - **Wave 1 (`2-tier + mtp-q4=head`, winner, 0 MiB extra VRAM):** **`B1=251.38` (+5.2%)**, `B2a=167.48*` (+7.0%), `B2b=174.15*` (+5.9%), **`B3_g=281.65` (+2.4%)**, `B3_s=232.32*` (+3.3%)
   - Wave 2 (`draft_vocab_en + mtp-q4=head`): `B1=251.22`, `B2a=166.14*`, `B2b=172.19*`, `B3_g=280.58`, `B3_s=231.04*` (-106 MiB VRAM, drops CJK)
   - Wave 3 (`PARALLEL=1`, `VISION=off`, 2-tier): **`B1=251.94`**, `B2a=164.99*`, `B2b=172.38*`, **`B3_g=281.82`**, `B3_s=229.56*` (**2,568 MiB free VRAM**)
-- *\*Sampled runs stalled on uncached `Q8_0` PLE page faults over WSL2 9P (`/mnt/t`). Re-benchmark on 64–128 GB native Linux with `STRATA_PLE_IO=ram` for zero-fault sampled speeds.*
+- **40 GB WSL RAM Follow-Up (39 GiB total, `ple-io=ram` + `mmap-experts=on`, all 8/8 smoke pass):**
+  - Wave 4 (`ple-io=ram` + `mmap-experts=on`, 8.7 GiB avail, 604 KiB swap): `B1=251.60`, `B2a=201.60`, `B2b=206.68`, `B3_g=281.47`, `B3_s=255.41` (`stream_sse=344.9`)
+  - Wave 5 (`+ kv-resident=0`, 1,562 MiB free): **`B1=252.35`**, `B2a=223.32` (**+10.8%**), **`B2b=228.83`** (**+10.7%**), `B3_g=279.98`, `B3_s=280.03` (**+9.6%**)
+  - Wave 6A (`STRATA_SPEC_DEPTH=4` — ignored by `q4_lite`): `B1=251.82`, `B2a=223.06`, `B2b=228.51`, `B3_g=278.97`, `B3_s=278.55`
+  - Wave 6B (`ADAPT_SM86=1`, `SPEC_COST=1`, `--spec 3`): `B1=243.98`, `B2a=222.11`, `B2b=226.46`, `B3_g=289.94`, `B3_s=283.49`
+  - Wave 6C (`--spec 4`): `B1=234.11`, **`B2a=239.76`**, `B2b=216.06`, `B3_g=302.38`, `B3_s=301.93`
+  - Wave 6D (`--spec 5`): `B1=235.38`, `B2a=222.30`, `B2b=208.44`, `B3_g=299.50`, `B3_s=296.54`
+  - **Wave 6E (`--spec 4 + ADAPT_SM86 + SPEC_COST`, ALL-AROUND CHAMPION):** `B1=245.28`, `B2a=232.86`, `B2b=227.93`, **`B3_g=308.69`** (**+5.0 vs `UD-IQ4_XS`**), **`B3_s=302.95`** (**+10.6 vs `UD-IQ4_XS`**), AVG **263.54**
+  - Wave 6F (`--spec 5 + ADAPT_SM86 + SPEC_COST`, `parallel=1`): `B1=236.13`, `B2a=211.44`, `B2b=205.48`, **`B3_g=313.80` (314.72 peak, 443.3 `stream_sse`)**, `B3_s=282.53`
+- Opt-in `STRATA_MTP_SPEC`, `STRATA_SPEC_ADAPT_SM86`, and `STRATA_SPEC_COST` exposed in `compose.yaml` / `container-generation-defaults.py` / `.env.example` (blank by default so 262K & 32 GB hosts stay unaffected).
+- *\*Sampled runs on 31 GiB WSL2 stalled on uncached `Q8_0` PLE page faults over 9P (`/mnt/t`).*

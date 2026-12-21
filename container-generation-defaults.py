@@ -42,6 +42,21 @@ def apply_env_defaults(cfg, environ=None):
         if effort not in {"none", "off", "low", "medium", "high", "xhigh", "max"}:
             raise SystemExit("[strata] STRATA_REASONING_EFFORT: none/off, low, medium, high, xhigh or max")
         cfg["reasoning_effort"] = {"off": "none", "max": "xhigh"}.get(effort, effort)
-    if updates or effort:
+    mtp_spec_raw = env.get("STRATA_MTP_SPEC", "").strip()
+    mtp_spec = None
+    if mtp_spec_raw:
+        try:
+            mtp_spec = int(mtp_spec_raw)
+        except ValueError:
+            raise SystemExit("[strata] STRATA_MTP_SPEC must be an integer 1..8") from None
+        if not 1 <= mtp_spec <= 8:
+            raise SystemExit("[strata] STRATA_MTP_SPEC must be an integer 1..8")
+        cfg["qwen4_mtp_spec"] = mtp_spec
+    if updates or effort or mtp_spec is not None:
+        extras = {}
+        if effort:
+            extras["reasoning_effort"] = cfg["reasoning_effort"]
+        if mtp_spec is not None:
+            extras["qwen4_mtp_spec"] = mtp_spec
         print("[strata] container generation defaults: " + ", ".join(
-            f"{k}={v}" for k, v in {**updates, **({"reasoning_effort": cfg["reasoning_effort"]} if effort else {})}.items()), flush=True)
+            f"{k}={v}" for k, v in {**updates, **extras}.items()), flush=True)

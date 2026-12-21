@@ -25,9 +25,17 @@ class DefaultsTests(unittest.TestCase):
 
     def test_invalid(self):
         for name, value in [("STRATA_TOP_K", "2.5"), ("STRATA_TEMPERATURE", "nan"),
-                            ("STRATA_PRESENCE_PENALTY", "inf"), ("STRATA_REASONING_EFFORT", "bogus")]:
+                            ("STRATA_PRESENCE_PENALTY", "inf"), ("STRATA_REASONING_EFFORT", "bogus"),
+                            ("STRATA_MTP_SPEC", "0"), ("STRATA_MTP_SPEC", "9"), ("STRATA_MTP_SPEC", "4.5")]:
             with self.subTest(name=name), self.assertRaises(SystemExit):
                 self.apply({}, {name: value})
+
+    def test_mtp_spec_overlay(self):
+        cfg = {"qwen4_mtp_spec": 3}
+        self.apply(cfg, {"STRATA_MTP_SPEC": "4"})
+        self.assertEqual(cfg, {"qwen4_mtp_spec": 4})
+        self.apply(cfg, {"STRATA_MTP_SPEC": " "})
+        self.assertEqual(cfg, {"qwen4_mtp_spec": 4})
 
 
 if __name__ == "__main__":

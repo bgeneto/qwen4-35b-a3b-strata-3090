@@ -160,6 +160,10 @@ All variables live in `.env` (see `.env.example`):
 | `STRATA_DATA_DIR` | `./strata-data` | Host dir for POSIX runtime state/config (keep on Linux ext4 on WSL2). |
 | `STRATA_MODELS_DIR` | `${STRATA_DATA_DIR}/Strata-data` | Host dir for heavy weights/packs/caches (can point to another drive on WSL2). |
 | `STRATA_MTP_2TIER_VOCAB` | `1` | Enable 2-tier MTP draft head (40K English/code Tier 0, 106K CJK Tier 1) with `draft_vocab.bin`. |
+| `STRATA_MTP_SPEC` | *(empty)* | Optional MTP draft depth `1..8` (blank = Strata default `3`; `4` beat `303.66` on `GSQ-RCO-Q4_K_S`). |
+| `STRATA_SPEC_ADAPT_SM86` | *(empty)* | Optional SM86 adaptive spec depth controller (`1` to enable). |
+| `STRATA_SPEC_COST` | *(empty)* | Optional cost-aware spec depth controller (`1` to enable). |
+| `STRATA_EXTRA_SET` | *(empty)* | Extra space-separated `strata launch --set KEY=VALUE` flags (e.g. `mmap-experts=on kv-resident=0`). |
 | `STRATA_CUDA_VARIANT` | `cuda12` | Strata engine build: `cuda12` or `cuda13`. |
 
 The 3090-specific engine settings (`DRAFTING=mtp`, `KV=int8`, `TUNE=skip`,
@@ -272,15 +276,30 @@ STRATA_PLE_IO=ram    # use mmap/direct on 32 GB hosts
 # STRATA_MODELS_DIR=/mnt/t/qwen4-strata-data/Strata-data
 ```
 
-Measured on RTX 3090 (`GSQ-RCO-Q4_K_S`, 10,240/10,240 experts in VRAM at `15.78 GiB`, 64K ctx, INT8 KV, `ple-io=mmap` from `/mnt/t` on 31 GiB host):
+Measured on RTX 3090 (`GSQ-RCO-Q4_K_S`, 10,240/10,240 experts in VRAM at `15.78 GiB`, 64K ctx, INT8 KV):
 
 | Config | Free VRAM | `B1_greedy` | `B2a_sampled_07` | `B2b_sampled_10` | `B3_coding_greedy` | `B3_coding_sampled` |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| Baseline (`0.2.36` default) | 1,648 MiB | 238.84 | 156.58* | 164.52* | 275.08 | 224.84* |
-| **Champion (`2-tier + mtp-q4=head`)** | **1,648 MiB** | **251.38 (+5.2%)** | **167.48*** | **174.15*** | **281.65 (+2.4%)** | **232.32*** |
-| Max-VRAM (`PARALLEL=1`, `VISION=off`) | **2,568 MiB** | **251.94** | 164.99* | 172.38* | **281.82** | 229.56* |
+| Baseline (`0.2.36`, `ple-io=mmap`) | 1,648 MiB | 238.84 | 156.58* | 164.52* | 275.08 | 224.84* |
+| Wave 1 (`2-tier + mtp-q4=head`, `ple-io=mmap`) | 1,648 MiB | 251.38 | 167.48* | 174.15* | 281.65 | 232.32* |
+| Wave 4 (`ple-io=ram` + `mmap-experts=on`, 40 GB WSL) | 1,648 MiB | 251.60 | 201.60 | 206.68 | 281.47 | 255.41 |
+| Wave 5 (`+ kv-resident=0`) | 1,562 MiB | **252.35** | 223.32 | **228.83** | 279.98 | 280.03 |
+| **Wave 6E (`+ --spec 4 + ADAPT_SM86 + SPEC_COST`)** | **1,558 MiB** | **245.28** | **232.86** | **227.93** | **308.69** | **302.95** |
+| Wave 6F (`--spec 5 + ADAPT_SM86 + SPEC_COST`, `PARALLEL=1`) | **2,176 MiB** | 236.13 | 211.44 | 205.48 | **313.80** | 282.53 |
 
-*\*Sampled runs on this 31 GiB WSL2 host stalled on uncached 21 GB `Q8_0` PLE pages over 9P; warm greedy prose hit **251.94 tok/s** (+5.0% faster than `UD-IQ4_XS`). Use `STRATA_PLE_IO=ram` on 64–128 GB native Linux hosts.*
+*\*On 32 GB hosts using `ple-io=mmap` over WSL2 9P, sampled runs stall on uncached 21 GB `Q8_0` PLE page faults. Upgrading WSL to 40 GB RAM with `STRATA_PLE_IO=ram` and `mmap-experts=on` eliminates those stalls.*
+
+Opt-in Wave 6E recipe (**308.69 tok/s** coding greedy, **302.95 tok/s** coding sampled — beats `UD-IQ4_XS` on both coding metrics; use `kv-resident=0` only at `<= 64K` context):
+
+```dotenv
+STRATA_MODEL=GSQ-RCO-Q4_K_S
+STRATA_PRESET=qwen4-3090-gsq-q4ks
+STRATA_PLE_IO=ram
+STRATA_EXTRA_SET="mmap-experts=on kv-resident=0"
+STRATA_MTP_SPEC=4
+STRATA_SPEC_ADAPT_SM86=1
+STRATA_SPEC_COST=1
+```
 
 ### Measured and not adopted
 
