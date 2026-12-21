@@ -1,15 +1,16 @@
 services:
   strata:
-    image: strata-qwen4-3090:${STRATA_VERSION:-0.2.30}-${STRATA_CONTROL_VERSION:-0.1.79}-${STRATA_Q4_LITE_VERSION:-0.1.79}-${STRATA_MODEL_VARIANT:-unsloth}-${STRATA_CUDA_VARIANT:-cuda12}
+    image: strata-qwen4-3090:${STRATA_VERSION:-0.2.36}-${STRATA_CONTROL_VERSION:-0.1.87}-${STRATA_Q4_LITE_VERSION:-0.1.84}-${STRATA_MODEL_VARIANT:-unsloth}-${STRATA_CUDA_VARIANT:-cuda12}
     platform: linux/amd64
     build:
       context: .
       dockerfile: Dockerfile
       target: ${STRATA_MODEL_VARIANT:-unsloth}
       args:
-        STRATA_VERSION: ${STRATA_VERSION:-0.2.30}
-        CONTROL_VERSION: ${STRATA_CONTROL_VERSION:-0.1.79}
-        Q4_LITE_VERSION: ${STRATA_Q4_LITE_VERSION:-0.1.79}
+        STRATA_VERSION: ${STRATA_VERSION:-0.2.36}
+        CONTROL_VERSION: ${STRATA_CONTROL_VERSION:-0.1.87}
+        Q4_LITE_VERSION: ${STRATA_Q4_LITE_VERSION:-0.1.84}
+        Q4_LITE_RELEASE_VERSION: ${STRATA_Q4_LITE_RELEASE_VERSION:-0.2.34}
         CUDA_VARIANT: ${STRATA_CUDA_VARIANT:-cuda12}
     restart: on-failure:3
     stop_grace_period: 2m
@@ -51,7 +52,11 @@ services:
       TUNE: skip
       PRESET: qwen4-3090
       API_KEY: "${STRATA_API_KEY:-}"
-      STRATA_SET: "ple-io=ram conversation-cache-mib=16384 conversation-cache-slots=16"
+      STRATA_SET: "ple-io=ram conversation-cache-mib=16384 conversation-cache-slots=16 ${STRATA_EXTRA_SET:-}"
+      # NOTE: Do NOT set STRATA_RTX30_Q4 / STRATA_RTX30_Q4_EXACT to empty string here;
+      # Strata 0.2.36 Control checks key presence (not value) to auto-enable
+      # STRATA_RTX30_Q4_EXACT=1 on single 20+ GiB RTX 30 (sm_86) GPUs.
+      # Pass optional wave flags via compose override / env when testing.
     ports:
       - "${STRATA_BIND:-127.0.0.1}:${STRATA_PORT:-8080}:8080"
     volumes:
