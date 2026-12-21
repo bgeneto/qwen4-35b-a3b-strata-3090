@@ -125,11 +125,13 @@ across profiles. The original Unsloth profile remains unchanged.
 To switch back, set `STRATA_MODEL_VARIANT=unsloth` and run
 `docker compose up -d --build`. Do not delete the data directory.
 
-Swift uses the same context, KV, MTP, parallel and vision settings. The
-262K + vision configuration and native MTP still require an actual GPU smoke
-test; this is experimental integration, not a measured performance claim.
-Check `/v1/models` for the served model ID; do not assume it matches the
-Unsloth ID. See [upstream GSQ-RCO documentation](https://github.com/Niko1221/Strata/blob/main/docs/QWEN4_35B.md#14-ista-das-gsq-rco-files-iq2_s-iq3_xxs-iq3_s).
+Swift uses the same context, KV, MTP, parallel and vision settings. `IQ4_XS` +
+`Q8_0` at `262K` context with vision and embedded native MTP has been GPU
+smoke-tested and benchmarked on RTX 3090 (see
+[RTX 3090 / Ampere tuning](#rtx-3090--ampere-tuning) below); other custom quant
+combinations remain experimental. Check `/v1/models` for the served model ID; do
+not assume it matches the Unsloth ID. See
+[upstream GSQ-RCO documentation](https://github.com/Niko1221/Strata/blob/main/docs/QWEN4_35B.md#14-ista-das-gsq-rco-files-iq2_s-iq3_xxs-iq3_s).
 
 ## Configuration
 
@@ -300,6 +302,37 @@ STRATA_MTP_SPEC=4
 STRATA_SPEC_ADAPT_SM86=1
 STRATA_SPEC_COST=1
 ```
+
+### Swift-Qwen4-35B-A3B (`IQ4_XS` + `Q8_0` PLE)
+
+Measured on RTX 3090 (`cuda13`, Strata `0.2.36`, native WSL ext4 storage, `21.8 GB` `Q8_0` PLE locked in RAM in **4.3 s**, `10,240/10,240` experts resident in VRAM, `native` `Q5_K/Q5_K` embedded MTP at `637 MiB`, 2-tier `mtp-q4=head`, `PARALLEL=2`, `VISION=on`, `temp=0.2` production cases included):
+
+| Config | Ctx | Eng VRAM free | `B1_greedy` | `B2a_0.7` | `B2b_1.0` | `B3_coding_g` | `B3_coding_s` | **Avg5** | `B4_p` (`0.2`) | `B5_p` (`0.2`) | **Avg7** |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Baseline (`--spec 3`, full head) | 64K | 1,686 MiB | 254.81 | 226.86 | 224.71 | 283.29 | 281.77 | 254.29 | 227.13 | 282.58 | 254.45 |
+| **`wave3c` (`--spec 5` + adapt)** | **64K** | **1,308 MiB** | **263.67** | **252.06** | **240.93** | 330.75 | 320.61 | **281.60** | 258.11 | **327.15** | **284.75** |
+| **`wave5` (`--spec 5` + adapt)** | **262K** | **894 MiB** | 259.37 | 240.87 | 239.99 | **334.33** | **320.64** | **279.04** | **265.42** | 326.63 | **283.89** |
+| `wave5b` (`q4_0` + `kv-resident=0`)* | 262K | 708 MiB | 156.45 | 176.71 | 167.55 | 181.46 | 212.06 | 178.85 | 168.19 | 214.85 | 182.47 |
+
+*\*Do **not** set `kv-resident=0` at `STRATA_CONTEXT=262144`: it shrinks the expert cache from `10,240` to `7,618` slots (`12.09 GiB`) and collapses throughput by `-35.7%`.*
+
+Champion `.env` additions for Swift `IQ4_XS` + `Q8_0` at `262K` (**+6.5% Avg5** vs `UD-IQ4_XS`, **+6.8% Avg5** vs `GSQ-RCO-Q4_K_S`):
+
+```dotenv
+STRATA_MODEL_VARIANT=swift
+STRATA_MODEL_QUANT=IQ4_XS
+STRATA_PLE_QUANT=Q8_0
+STRATA_MTP_SOURCE=embedded
+STRATA_MTP_EXPERTS=native
+STRATA_MTP_2TIER_VOCAB=1
+STRATA_MTP_SPEC=5
+STRATA_SPEC_ADAPT_SM86=1
+STRATA_SPEC_COST=1
+STRATA_PLE_IO=ram
+STRATA_EXTRA_SET="mmap-experts=on"
+```
+
+See [docs/plans/2026-12-21-swift-iq4xs-3090-optimizations/progress.md](docs/plans/2026-12-21-swift-iq4xs-3090-optimizations/progress.md) for all 12 waves (including `q4_0` and `iq4_nl` MTP quants, `--spec 4`/`6`, and fixed vs adaptive `--spec 5`).
 
 ### Measured and not adopted
 

@@ -405,7 +405,35 @@ BENCH_CASES = [
 ]
 
 
-def run_bench(base_url: str, key: str, repeats: int, out_path: str | None) -> dict:
+PROD_CASES = [
+    {
+        "id": "B4_prod_prose_02",
+        "messages": [{"role": "user", "content": PROSE_PROMPT}],
+        "max_tokens": 256,
+        "params": {
+            "temperature": 0.2,
+            "top_p": 0.95,
+            "top_k": 20,
+            "min_p": 0.05,
+            "reasoning_effort": "none",
+        },
+    },
+    {
+        "id": "B5_prod_coding_02",
+        "messages": [{"role": "user", "content": CODING_PROMPT}],
+        "max_tokens": 384,
+        "params": {
+            "temperature": 0.2,
+            "top_p": 0.95,
+            "top_k": 20,
+            "min_p": 0.05,
+            "reasoning_effort": "none",
+        },
+    },
+]
+
+
+def run_bench(base_url: str, key: str, repeats: int, out_path: str | None, include_prod: bool = False) -> dict:
     model = detect_model(base_url, key)
     chat_url = f"{base_url}/v1/chat/completions"
 
@@ -425,7 +453,8 @@ def run_bench(base_url: str, key: str, repeats: int, out_path: str | None) -> di
 
     vram_start = gpu_vram_info()
     case_results: dict[str, dict] = {}
-    for case in BENCH_CASES:
+    cases = BENCH_CASES + (PROD_CASES if include_prod else [])
+    for case in cases:
         runs = []
         for rep in range(1, repeats + 1):
             payload = {
@@ -494,6 +523,7 @@ def main() -> int:
     ap.add_argument("--smoke", action="store_true", help="Run smoke checks")
     ap.add_argument("--bench", action="store_true", help="Run benchmark suite")
     ap.add_argument("--repeats", type=int, default=3, help="Repeats per benchmark case")
+    ap.add_argument("--include-prod", action="store_true", help="Include temp=0.2 production sampling cases")
     ap.add_argument("--out", default=None, help="Output JSON path for benchmark")
     args = ap.parse_args()
 
@@ -509,7 +539,7 @@ def main() -> int:
         if not run_smoke(base_url, key):
             return 1
     if args.bench:
-        run_bench(base_url, key, args.repeats, args.out)
+        run_bench(base_url, key, args.repeats, args.out, include_prod=args.include_prod)
     return 0
 
 
