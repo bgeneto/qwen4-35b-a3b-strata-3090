@@ -1,12 +1,28 @@
+# Component versions are resolved by scripts/update-strata.sh (written to .env and
+# passed in by compose.yaml). The defaults below only apply to a bare `docker build`.
+ARG CUDA_VARIANT=cuda12
+ARG STRATA_VERSION=0.2.36
+ARG CONTROL_VERSION=0.1.87
+ARG CONTROL_RELEASE_VERSION=0.2.36
+ARG Q4_LITE_VERSION=0.1.84
+ARG Q4_LITE_RELEASE_VERSION=0.2.34
+ARG ENGINE_VERSION=0.1.84
+ARG ENGINE_RELEASE_VERSION=0.2.34
+ARG MIN_NVIDIA_DRIVER=
+
 FROM ubuntu:24.04 AS release
 
 # Use the official binary packages. The general engine is used by the upstream
 # Docker startup check. The q4_lite engine serves the Qwen4 GGUF.
-ARG CUDA_VARIANT=cuda12
-ARG STRATA_VERSION=0.2.36
-ARG CONTROL_VERSION=0.1.87
-ARG Q4_LITE_VERSION=0.1.84
-ARG Q4_LITE_RELEASE_VERSION=0.2.34
+ARG CUDA_VARIANT
+ARG STRATA_VERSION
+ARG CONTROL_VERSION
+ARG CONTROL_RELEASE_VERSION
+ARG Q4_LITE_VERSION
+ARG Q4_LITE_RELEASE_VERSION
+ARG ENGINE_VERSION
+ARG ENGINE_RELEASE_VERSION
+ARG MIN_NVIDIA_DRIVER
 RUN apt-get update \
     && apt-get install -y --no-install-recommends ca-certificates curl \
     && rm -rf /var/lib/apt/lists/*
@@ -51,11 +67,11 @@ unpack() {
     rm -rf unpacked "$asset" checksums expected
 }
 
-unpack "v$STRATA_VERSION" "strata-control-$CONTROL_VERSION-linux-x86_64.tar.gz" strata /opt/strata/terminal
+unpack "v$CONTROL_RELEASE_VERSION" "strata-control-$CONTROL_VERSION-linux-x86_64.tar.gz" strata /opt/strata/terminal
 unpack "v$Q4_LITE_RELEASE_VERSION" "strata-q4-lite-$Q4_LITE_VERSION-linux-x86_64-cuda-$CUDA_VARIANT.tar.gz" engine-component.json \
     "/opt/strata/components/shapes/q4_lite/engine/$Q4_LITE_VERSION-linux-x86_64-cuda-$CUDA_VARIANT"
-unpack v0.2.25 "strata-engine-0.1.73-linux-x86_64-cuda-$CUDA_VARIANT.tar.gz" engine-component.json \
-    "/opt/strata/components/engine/0.1.73-linux-x86_64-cuda-$CUDA_VARIANT"
+unpack "v$ENGINE_RELEASE_VERSION" "strata-engine-$ENGINE_VERSION-linux-x86_64-cuda-$CUDA_VARIANT.tar.gz" engine-component.json \
+    "/opt/strata/components/engine/$ENGINE_VERSION-linux-x86_64-cuda-$CUDA_VARIANT"
 
 fetch "$source_base/entrypoint.sh" -o /opt/strata/entrypoint.sh
 fetch "$source_base/healthcheck.sh" -o /opt/strata/healthcheck.sh
@@ -66,7 +82,31 @@ grep -q '^set -- launch --no-tui --yes --mtp on ' /opt/strata/entrypoint.sh
 sh -n /opt/strata/entrypoint.sh
 chmod 0755 /opt/strata/entrypoint.sh /opt/strata/healthcheck.sh /opt/strata/strata-wrapper.sh
 test -x /opt/strata/terminal/bin/strata
-test -x "/opt/strata/components/shapes/q4_lite/engine/$Q4_LITE_VERSION-linux-x86_64-cuda-$CUDA_VARIANT/strata"
+q4_dir="/opt/strata/components/shapes/q4_lite/engine/$Q4_LITE_VERSION-linux-x86_64-cuda-$CUDA_VARIANT"
+test -x "$q4_dir/strata"
+
+# Prefer the minimum driver declared by the package itself over the build arg.
+package_driver=$(/opt/strata/terminal/python/bin/python3 -I -c '
+import json
+import sys
+
+with open(sys.argv[1], encoding="utf-8") as handle:
+    print((json.load(handle).get("min_driver") or {}).get("nvidia") or "")
+' "$q4_dir/engine-component.json")
+if [ -n "$package_driver" ]; then MIN_NVIDIA_DRIVER=$package_driver; fi
+
+cat > /opt/strata/component-versions.env <<VERSIONS
+STRATA_VERSION=$STRATA_VERSION
+CONTROL_VERSION=$CONTROL_VERSION
+CONTROL_RELEASE_VERSION=$CONTROL_RELEASE_VERSION
+Q4_LITE_VERSION=$Q4_LITE_VERSION
+Q4_LITE_RELEASE_VERSION=$Q4_LITE_RELEASE_VERSION
+ENGINE_VERSION=$ENGINE_VERSION
+ENGINE_RELEASE_VERSION=$ENGINE_RELEASE_VERSION
+CUDA_VARIANT=$CUDA_VARIANT
+MIN_NVIDIA_DRIVER=$MIN_NVIDIA_DRIVER
+VERSIONS
+sh -n /opt/strata/component-versions.env
 SH
 
 # Control can reject its own isolated Qwen4 MTP setup commands (#7870).
@@ -108,11 +148,20 @@ RUN /opt/strata/terminal/python/bin/python3 /tmp/patch-generation-defaults.py \
 
 FROM ubuntu:24.04 AS runtime
 
+ARG CUDA_VARIANT
+ARG STRATA_VERSION
+ARG CONTROL_VERSION
+ARG Q4_LITE_VERSION
+ARG ENGINE_VERSION
+
 RUN apt-get update \
     && apt-get install -y --no-install-recommends ca-certificates libatomic1 libgomp1 libnuma1 tini zlib1g \
     && rm -rf /var/lib/apt/lists/*
 
 COPY --from=release /opt/strata/ /opt/strata/
+COPY driver-preflight.sh /opt/strata/driver-preflight.sh
+RUN chmod 0755 /opt/strata/driver-preflight.sh \
+    && sh -n /opt/strata/driver-preflight.sh
 RUN ln -s /opt/strata/strata-wrapper.sh /usr/local/bin/strata \
     && strata launch --help >/dev/null
 
@@ -129,9 +178,16 @@ ENV STRATA_COMPONENTS_DIR=/opt/strata/components \
     NVIDIA_DRIVER_CAPABILITIES=compute,utility \
     PORT=8080
 
+LABEL org.opencontainers.image.title="strata-qwen4-3090" \
+      org.opencontainers.image.version="$STRATA_VERSION" \
+      io.strata.control-version="$CONTROL_VERSION" \
+      io.strata.q4-lite-version="$Q4_LITE_VERSION" \
+      io.strata.engine-version="$ENGINE_VERSION" \
+      io.strata.cuda-variant="$CUDA_VARIANT"
+
 EXPOSE 8080
 HEALTHCHECK --interval=30s --timeout=8s --start-period=2h --retries=3 CMD ["/opt/strata/healthcheck.sh"]
-ENTRYPOINT ["/usr/bin/tini", "--", "/opt/strata/entrypoint.sh"]
+ENTRYPOINT ["/usr/bin/tini", "--", "/opt/strata/driver-preflight.sh", "/opt/strata/entrypoint.sh"]
 CMD ["run"]
 
 
@@ -164,7 +220,7 @@ RUN chmod 0755 /opt/strata/swift-entrypoint.sh \
     && sh -n /opt/strata/swift-entrypoint.sh \
     && /opt/swift-hf/bin/python -m py_compile /opt/strata/swift-download.py
 ENV HF_HOME=/data/swift/hf
-ENTRYPOINT ["/usr/bin/tini", "--", "/opt/strata/swift-entrypoint.sh"]
+ENTRYPOINT ["/usr/bin/tini", "--", "/opt/strata/driver-preflight.sh", "/opt/strata/swift-entrypoint.sh"]
 CMD ["run"]
 
 
