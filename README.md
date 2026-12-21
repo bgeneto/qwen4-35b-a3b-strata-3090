@@ -80,9 +80,8 @@ STRATA_VISION=on
 Then run `docker compose up -d --build` and inspect
 `docker compose logs -f strata`. The default (including existing .env files
 without the new variable) remains Unsloth. Both profiles share the pinned
-Strata v0.2.36 release, Control 0.1.87 and q4_lite 0.1.84 CUDA binaries
-(the `q4_lite 0.1.84` archive is published under release tag `v0.2.34`).
-The generic engine remains 0.1.73 from v0.2.25 solely for the upstream Docker
+Strata v0.2.37 release, Control 0.1.89 and q4_lite 0.1.89 CUDA binaries.
+The generic engine remains 0.1.84 from v0.2.34 solely for the upstream Docker
 startup check; it is not the Qwen4 GGUF inference engine.
 
 Swift supports these experimental combinations:
@@ -274,10 +273,10 @@ For Anthropic-compatible clients (for example Claude Code), use
 
 ## RTX 3090 / Ampere tuning
 
-The official `strata-q4-lite 0.1.84` CUDA binary includes SM86 code and **enables two
+The official `strata-q4-lite 0.1.89` CUDA binary includes SM86 code and **enables two
 RTX 3090 optimization suites by default**:
-- `STRATA_SM86_PERF` (19 exact Ampere speed switches; measured **+7.4% to +18.2%** vs `=0`).
-- `STRATA_RTX30_Q4_EXACT=1` (auto-enabled by Strata Control 0.2.36 on single 20+ GiB `sm_86` cards; measured **+2.8% to +3.8%** vs `=0`). Do not pass empty-string `STRATA_RTX30_Q4` or `STRATA_RTX30_Q4_EXACT` env vars, as key presence overrides Control's auto-default.
+- `STRATA_SM86_PERF` (31 Ampere speed switches on by default in `0.1.89`, up from 19 in `0.1.84`; measured **+7.4% to +18.2%** vs `=0`).
+- `STRATA_RTX30_Q4_EXACT=1` (auto-enabled by Strata Control `0.2.36+` on single 20+ GiB `sm_86` cards; measured **+2.8% to +3.8%** vs `=0`). Do not pass empty-string `STRATA_RTX30_Q4` or `STRATA_RTX30_Q4_EXACT` env vars, as key presence overrides Control's auto-default.
 
 On top of those defaults, this repo enables the lossless **2-tier quantized MTP draft head**
 (`--mtp-draft-vocab /opt/strata/terminal/data/draft_vocab.bin`, `--mtp-q4 head`, `STRATA_MTP_2TIER_VOCAB=1`),
@@ -375,9 +374,11 @@ See [docs/plans/2026-12-21-swift-iq4xs-3090-optimizations/progress.md](docs/plan
 | `GSQ-RCO-Q4_K_S` (`0.2.36`, `--spec 4` + adapt) | 64K | 245.28 | 308.69 | **302.95** | 263.54 | — |
 | **`GSQ-RCO-Q4_K_S` (`0.2.37`, `--spec 4` + adapt)** | **64K** | **259.17** (+5.7%) | **332.29** (+7.6%) | 299.99 | **266.33** | **266.36** |
 
-> **Upstream `0.1.89` DFlash 2 note:** `RadixArk/Qwen4-35B-A3B-Dflash2` packs to exact `405,419,008 B`, but `drafting.QWEN4_PACK_SHA256` (`0396fbc9...`) mismatches the produced SHA-256 (`b7db0283...`), causing `0.1.89` to delete the pack and fall back to MTP `--spec 3`. Keep `STRATA_DRAFTING=mtp` until upstream updates the hash.
+> **Upstream `0.1.89` DFlash 2 note ([Niko1221/Strata#10709](https://github.com/Niko1221/Strata/issues/10709)):** `RadixArk/Qwen4-35B-A3B-Dflash2` packs to exact `405,419,008 B`, but `drafting.QWEN4_PACK_SHA256` (`0396fbc9...`) mismatches the produced SHA-256 (`b7db0283...`), causing `0.1.89` to delete the pack and fall back to MTP `--spec 3`. Keep `STRATA_DRAFTING=mtp` until upstream updates the hash.
 
-See [docs/plans/2026-12-21-strata-0237-dflash2-3090/progress.md](docs/plans/2026-12-21-strata-0237-dflash2-3090/progress.md) for full tables, the Swift `262K` check (`10,239/10,240` experts, `Avg7=255.33`), and ready-to-paste `v0.2.37` `.env` configs (including `STRATA_PLE=bf16` for 64–128 GB servers).
+> **Optional `STRATA_PLE=bf16` on `GSQ-RCO-Q4_K_S`:** replaces the `21.76 GB` `Q8_0` PLE table with the `40.96 GB` full-precision `BF16` table (`-5.3%` golden KL vs `BF16` across all text tasks, `0 MiB` extra VRAM, ~`0%` decode cost when kept in RAM on 96–128 GB hosts). Avoid `ple-io=ram` on 32–40 GB hosts.
+
+See [docs/plans/2026-12-21-strata-0237-dflash2-3090/progress.md](docs/plans/2026-12-21-strata-0237-dflash2-3090/progress.md) for full tables, the Swift `262K` check (`10,239/10,240` experts, `Avg7=255.33`), and ready-to-paste `v0.2.37` `.env` configs.
 
 ### Measured and not adopted
 
@@ -390,9 +391,10 @@ See [docs/plans/2026-12-21-strata-0237-dflash2-3090/progress.md](docs/plans/2026
 | `STRATA_Q4_ARCH*` | `±0.5%` | No measurable gain over default `SM86_PERF` + `RTX30_Q4_EXACT` |
 | `nemochonk` Waves 2–5 | Already built-in / N/A | GPU sampler & INT8 KV are default ON; `q4_lite` GDN uses zero-snapshot replay; dynamic window 8→16 hurt 3090 |
 
-See [upstream CUDA build configuration](https://github.com/Niko1221/Strata/blob/v0.2.36/engine/cmake/backends/cuda.cmake),
-[Qwen4 tuning notes](https://github.com/Niko1221/Strata/blob/v0.2.36/docs/QWEN4_35B.md), and
-[docs/plans/2026-12-20-q4-3090-optimizations/plan.md](docs/plans/2026-12-20-q4-3090-optimizations/plan.md).
+See [upstream CUDA build configuration](https://github.com/Niko1221/Strata/blob/v0.2.37/engine/cmake/backends/cuda.cmake),
+[Qwen4 tuning notes](https://github.com/Niko1221/Strata/blob/v0.2.37/docs/QWEN4_35B.md),
+[docs/plans/2026-12-20-q4-3090-optimizations/plan.md](docs/plans/2026-12-20-q4-3090-optimizations/plan.md), and
+[docs/plans/2026-12-21-strata-0237-dflash2-3090/progress.md](docs/plans/2026-12-21-strata-0237-dflash2-3090/progress.md).
 
 ## Operations
 
@@ -403,7 +405,7 @@ docker compose down               # stop and remove the container
 docker compose build --no-cache   # rebuild after changing the Dockerfile
 ```
 
-To update Strata, set the three compatible version variables in `.env` and rebuild.
+To update Strata, run `scripts/update-strata.sh --build` (or update the pinned version variables in `.env` and rebuild).
 The build validates upstream SHA-256 checksums and fails if the scoped Control
 patches no longer match. Model files
 and settings remain in `./strata-data`.
