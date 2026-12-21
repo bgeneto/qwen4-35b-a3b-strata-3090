@@ -12,7 +12,7 @@ volume that is never committed to Git.
 
 | File | Purpose |
 | --- | --- |
-| `Dockerfile` | Builds the image: Shared Strata 0.2.36 release, Control 0.1.87, q4_lite 0.1.84 (from `v0.2.34`), generic startup-check engine 0.1.73. |
+| `Dockerfile` | Builds the image: Shared Strata 0.2.37 release, Control 0.1.89, q4_lite 0.1.89, generic startup-check engine 0.1.84 (from `v0.2.34`). |
 | `compose.yaml` | Runs the container with the 3090 preset, GPU reservation, healthcheck and the `./strata-data` volume. |
 | `.env.example` | Template for local settings. Copy it to `.env` (ignored by Git). |
 | `.dockerignore` | Keeps the model folder and the rest of the repo out of the Docker build context. |
@@ -152,11 +152,13 @@ All variables live in `.env` (see `.env.example`):
 | `STRATA_PARALLEL` | `1` | Simultaneous request slots (1–8). |
 | `STRATA_VISION` | `off` | Vision mode: `off`, `on`, `gpu` or `cpu`. |
 | `STRATA_API_KEY` | *(empty)* | Bearer token clients must send. Empty = generated and persisted in the volume. |
-| `STRATA_VERSION` | `0.2.36` | Upstream app release (without v); also selects the entrypoint scripts. Managed by `scripts/update-strata.sh`. |
-| `STRATA_CONTROL_VERSION` | `0.1.87` | Control package version. Managed by `scripts/update-strata.sh`. |
-| `STRATA_CONTROL_RELEASE_VERSION` | `0.2.36` | Release tag holding the Control archive. |
-| `STRATA_Q4_LITE_VERSION` | `0.1.84` | Qwen4 (`q4_lite`) engine package version. |
-| `STRATA_Q4_LITE_RELEASE_VERSION` | `0.2.34` | Release tag holding the `q4_lite` archive (may be older than `STRATA_VERSION`). |
+| `STRATA_DRAFTING` | `mtp` | Drafting mode: `mtp`, `dflash2`, `auto`, or `off`. |
+| `STRATA_PLE` | *(empty)* | Optional PLE table override (`default`, `bf16`, `q4`, `q8`); `bf16` is 40.96 GB on supported GSQ-RCO builds. |
+| `STRATA_VERSION` | `0.2.37` | Upstream app release (without v); also selects the entrypoint scripts. Managed by `scripts/update-strata.sh`. |
+| `STRATA_CONTROL_VERSION` | `0.1.89` | Control package version. Managed by `scripts/update-strata.sh`. |
+| `STRATA_CONTROL_RELEASE_VERSION` | `0.2.37` | Release tag holding the Control archive. |
+| `STRATA_Q4_LITE_VERSION` | `0.1.89` | Qwen4 (`q4_lite`) engine package version. |
+| `STRATA_Q4_LITE_RELEASE_VERSION` | `0.2.37` | Release tag holding the `q4_lite` archive (may be older than `STRATA_VERSION`). |
 | `STRATA_ENGINE_VERSION` | `0.1.84` | General engine package version (used by the upstream startup check). |
 | `STRATA_ENGINE_RELEASE_VERSION` | `0.2.34` | Release tag holding the general engine archive. |
 | `STRATA_MIN_NVIDIA_DRIVER` | *(empty)* | Oldest host NVIDIA driver the engine accepts; the container refuses to start below it. The package's own `engine-component.json` value wins when present. |
@@ -361,6 +363,21 @@ STRATA_EXTRA_SET="mmap-experts=on"
 ```
 
 See [docs/plans/2026-12-21-swift-iq4xs-3090-optimizations/progress.md](docs/plans/2026-12-21-swift-iq4xs-3090-optimizations/progress.md) for all 12 waves (including `q4_0` and `iq4_nl` MTP quants, `--spec 4`/`6`, and fixed vs adaptive `--spec 5`).
+
+### Strata `0.2.37` / `0.1.89` (`31` SM86 switches + `STRATA_SLOT_GDN_ELASTIC`)
+
+`q4_lite 0.1.89` increases default Ampere `sm_86` speed switches from 19 to **31** and adds `STRATA_SLOT_GDN_ELASTIC` (at `64K`, 2 slot sessions dropped from `1,436 MiB` to **`164 MiB`**). Measured on RTX 3090 (`cuda13`, `PARALLEL=2`, `VISION=on`, `8/8` smoke):
+
+| Run | Ctx | `B1_greedy` | `B3_coding_g` | `B3_coding_s` | **Avg5** | **Avg7** |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Swift `IQ4_XS` + `Q8_0` (`0.2.36`, `--spec 5` + adapt) | 64K | 263.67 | 330.75 | **320.61** | **281.60** | **284.75** |
+| **Swift `IQ4_XS` + `Q8_0` (`0.2.37`, `--spec 5` + adapt)** | **64K** | **264.27** | **347.47** (+5.1%) | 313.23 | 281.34 | 281.21 |
+| `GSQ-RCO-Q4_K_S` (`0.2.36`, `--spec 4` + adapt) | 64K | 245.28 | 308.69 | **302.95** | 263.54 | — |
+| **`GSQ-RCO-Q4_K_S` (`0.2.37`, `--spec 4` + adapt)** | **64K** | **259.17** (+5.7%) | **332.29** (+7.6%) | 299.99 | **266.33** | **266.36** |
+
+> **Upstream `0.1.89` DFlash 2 note:** `RadixArk/Qwen4-35B-A3B-Dflash2` packs to exact `405,419,008 B`, but `drafting.QWEN4_PACK_SHA256` (`0396fbc9...`) mismatches the produced SHA-256 (`b7db0283...`), causing `0.1.89` to delete the pack and fall back to MTP `--spec 3`. Keep `STRATA_DRAFTING=mtp` until upstream updates the hash.
+
+See [docs/plans/2026-12-21-strata-0237-dflash2-3090/progress.md](docs/plans/2026-12-21-strata-0237-dflash2-3090/progress.md) for full tables, the Swift `262K` check (`10,239/10,240` experts, `Avg7=255.33`), and ready-to-paste `v0.2.37` `.env` configs (including `STRATA_PLE=bf16` for 64–128 GB servers).
 
 ### Measured and not adopted
 

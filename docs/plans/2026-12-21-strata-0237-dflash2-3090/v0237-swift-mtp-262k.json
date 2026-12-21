@@ -1,0 +1,308 @@
+{
+  "model": "qwen4-35b-a3b-ud-iq4_xs",
+  "base_url": "http://127.0.0.1:8080",
+  "repeats": 3,
+  "vram_start": {
+    "name": "NVIDIA GeForce RTX 3090",
+    "mem_used_mib": 23152,
+    "mem_free_mib": 1171,
+    "mem_total_mib": 24576,
+    "util_gpu_pct": 75
+  },
+  "vram_end": {
+    "name": "NVIDIA GeForce RTX 3090",
+    "mem_used_mib": 23204,
+    "mem_free_mib": 1119,
+    "mem_total_mib": 24576,
+    "util_gpu_pct": 98
+  },
+  "cases": {
+    "B1_greedy": {
+      "median_tok_s_gen": 238.11,
+      "mean_tok_s_gen": 234.65,
+      "median_tok_s_wall": 232.56,
+      "median_ttft_s": 0.0257,
+      "runs": [
+        {
+          "repeat": 1,
+          "completion_tokens": 256,
+          "prompt_tokens": 79,
+          "ttft_s": 0.4084,
+          "gen_s": 1.1267,
+          "wall_s": 1.5351,
+          "tok_s_gen": 227.22,
+          "tok_s_wall": 166.77,
+          "finish_reason": "length"
+        },
+        {
+          "repeat": 2,
+          "completion_tokens": 256,
+          "prompt_tokens": 79,
+          "ttft_s": 0.0254,
+          "gen_s": 1.0729,
+          "wall_s": 1.0983,
+          "tok_s_gen": 238.61,
+          "tok_s_wall": 233.09,
+          "finish_reason": "length"
+        },
+        {
+          "repeat": 3,
+          "completion_tokens": 256,
+          "prompt_tokens": 79,
+          "ttft_s": 0.0257,
+          "gen_s": 1.0751,
+          "wall_s": 1.1008,
+          "tok_s_gen": 238.11,
+          "tok_s_wall": 232.56,
+          "finish_reason": "length"
+        }
+      ]
+    },
+    "B2a_sampled_07": {
+      "median_tok_s_gen": 221.66,
+      "mean_tok_s_gen": 225.83,
+      "median_tok_s_wall": 216.64,
+      "median_ttft_s": 0.0257,
+      "runs": [
+        {
+          "repeat": 1,
+          "completion_tokens": 256,
+          "prompt_tokens": 79,
+          "ttft_s": 0.0257,
+          "gen_s": 1.0555,
+          "wall_s": 1.0812,
+          "tok_s_gen": 242.55,
+          "tok_s_wall": 236.78,
+          "finish_reason": "length"
+        },
+        {
+          "repeat": 2,
+          "completion_tokens": 256,
+          "prompt_tokens": 79,
+          "ttft_s": 0.0257,
+          "gen_s": 1.2003,
+          "wall_s": 1.2259,
+          "tok_s_gen": 213.28,
+          "tok_s_wall": 208.82,
+          "finish_reason": "length"
+        },
+        {
+          "repeat": 3,
+          "completion_tokens": 256,
+          "prompt_tokens": 79,
+          "ttft_s": 0.0267,
+          "gen_s": 1.1549,
+          "wall_s": 1.1817,
+          "tok_s_gen": 221.66,
+          "tok_s_wall": 216.64,
+          "finish_reason": "length"
+        }
+      ]
+    },
+    "B2b_sampled_10": {
+      "median_tok_s_gen": 213.3,
+      "mean_tok_s_gen": 211.01,
+      "median_tok_s_wall": 208.87,
+      "median_ttft_s": 0.0254,
+      "runs": [
+        {
+          "repeat": 1,
+          "completion_tokens": 256,
+          "prompt_tokens": 79,
+          "ttft_s": 0.0252,
+          "gen_s": 1.249,
+          "wall_s": 1.2742,
+          "tok_s_gen": 204.96,
+          "tok_s_wall": 200.9,
+          "finish_reason": "length"
+        },
+        {
+          "repeat": 2,
+          "completion_tokens": 256,
+          "prompt_tokens": 79,
+          "ttft_s": 0.0254,
+          "gen_s": 1.2002,
+          "wall_s": 1.2256,
+          "tok_s_gen": 213.3,
+          "tok_s_wall": 208.87,
+          "finish_reason": "length"
+        },
+        {
+          "repeat": 3,
+          "completion_tokens": 256,
+          "prompt_tokens": 79,
+          "ttft_s": 0.0259,
+          "gen_s": 1.1919,
+          "wall_s": 1.2179,
+          "tok_s_gen": 214.78,
+          "tok_s_wall": 210.2,
+          "finish_reason": "length"
+        }
+      ]
+    },
+    "B3_coding_greedy": {
+      "median_tok_s_gen": 313.77,
+      "mean_tok_s_gen": 313.39,
+      "median_tok_s_wall": 307.41,
+      "median_ttft_s": 0.0253,
+      "runs": [
+        {
+          "repeat": 1,
+          "completion_tokens": 384,
+          "prompt_tokens": 232,
+          "ttft_s": 0.2576,
+          "gen_s": 1.2309,
+          "wall_s": 1.4885,
+          "tok_s_gen": 311.96,
+          "tok_s_wall": 257.98,
+          "finish_reason": "length"
+        },
+        {
+          "repeat": 2,
+          "completion_tokens": 384,
+          "prompt_tokens": 232,
+          "ttft_s": 0.0245,
+          "gen_s": 1.2212,
+          "wall_s": 1.2457,
+          "tok_s_gen": 314.45,
+          "tok_s_wall": 308.26,
+          "finish_reason": "length"
+        },
+        {
+          "repeat": 3,
+          "completion_tokens": 384,
+          "prompt_tokens": 232,
+          "ttft_s": 0.0253,
+          "gen_s": 1.2238,
+          "wall_s": 1.2492,
+          "tok_s_gen": 313.77,
+          "tok_s_wall": 307.41,
+          "finish_reason": "length"
+        }
+      ]
+    },
+    "B3_coding_sampled": {
+      "median_tok_s_gen": 287.72,
+      "mean_tok_s_gen": 286.55,
+      "median_tok_s_wall": 282.31,
+      "median_ttft_s": 0.0256,
+      "runs": [
+        {
+          "repeat": 1,
+          "completion_tokens": 384,
+          "prompt_tokens": 232,
+          "ttft_s": 0.0252,
+          "gen_s": 1.3125,
+          "wall_s": 1.3377,
+          "tok_s_gen": 292.58,
+          "tok_s_wall": 287.06,
+          "finish_reason": "length"
+        },
+        {
+          "repeat": 2,
+          "completion_tokens": 384,
+          "prompt_tokens": 232,
+          "ttft_s": 0.026,
+          "gen_s": 1.3746,
+          "wall_s": 1.4006,
+          "tok_s_gen": 279.36,
+          "tok_s_wall": 274.16,
+          "finish_reason": "length"
+        },
+        {
+          "repeat": 3,
+          "completion_tokens": 384,
+          "prompt_tokens": 232,
+          "ttft_s": 0.0256,
+          "gen_s": 1.3346,
+          "wall_s": 1.3602,
+          "tok_s_gen": 287.72,
+          "tok_s_wall": 282.31,
+          "finish_reason": "length"
+        }
+      ]
+    },
+    "B4_prod_prose_02": {
+      "median_tok_s_gen": 229.53,
+      "mean_tok_s_gen": 228.06,
+      "median_tok_s_wall": 218.13,
+      "median_ttft_s": 0.0259,
+      "runs": [
+        {
+          "repeat": 1,
+          "completion_tokens": 256,
+          "prompt_tokens": 79,
+          "ttft_s": 0.2049,
+          "gen_s": 1.1054,
+          "wall_s": 1.3103,
+          "tok_s_gen": 231.59,
+          "tok_s_wall": 195.38,
+          "finish_reason": "length"
+        },
+        {
+          "repeat": 2,
+          "completion_tokens": 256,
+          "prompt_tokens": 79,
+          "ttft_s": 0.0254,
+          "gen_s": 1.1153,
+          "wall_s": 1.1407,
+          "tok_s_gen": 229.53,
+          "tok_s_wall": 224.43,
+          "finish_reason": "length"
+        },
+        {
+          "repeat": 3,
+          "completion_tokens": 256,
+          "prompt_tokens": 79,
+          "ttft_s": 0.0259,
+          "gen_s": 1.1477,
+          "wall_s": 1.1736,
+          "tok_s_gen": 223.05,
+          "tok_s_wall": 218.13,
+          "finish_reason": "length"
+        }
+      ]
+    },
+    "B5_prod_coding_02": {
+      "median_tok_s_gen": 283.21,
+      "mean_tok_s_gen": 283.35,
+      "median_tok_s_wall": 275.71,
+      "median_ttft_s": 0.0264,
+      "runs": [
+        {
+          "repeat": 1,
+          "completion_tokens": 384,
+          "prompt_tokens": 232,
+          "ttft_s": 0.2257,
+          "gen_s": 1.3559,
+          "wall_s": 1.5815,
+          "tok_s_gen": 283.21,
+          "tok_s_wall": 242.8,
+          "finish_reason": "length"
+        },
+        {
+          "repeat": 2,
+          "completion_tokens": 384,
+          "prompt_tokens": 232,
+          "ttft_s": 0.0264,
+          "gen_s": 1.3427,
+          "wall_s": 1.3691,
+          "tok_s_gen": 285.99,
+          "tok_s_wall": 280.48,
+          "finish_reason": "length"
+        },
+        {
+          "repeat": 3,
+          "completion_tokens": 384,
+          "prompt_tokens": 232,
+          "ttft_s": 0.0255,
+          "gen_s": 1.3673,
+          "wall_s": 1.3928,
+          "tok_s_gen": 280.85,
+          "tok_s_wall": 275.71,
+          "finish_reason": "length"
+        }
+      ]
+    }
+  }
+}

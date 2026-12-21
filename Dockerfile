@@ -1,11 +1,11 @@
 # Component versions are resolved by scripts/update-strata.sh (written to .env and
 # passed in by compose.yaml). The defaults below only apply to a bare `docker build`.
 ARG CUDA_VARIANT=cuda12
-ARG STRATA_VERSION=0.2.36
-ARG CONTROL_VERSION=0.1.87
-ARG CONTROL_RELEASE_VERSION=0.2.36
-ARG Q4_LITE_VERSION=0.1.84
-ARG Q4_LITE_RELEASE_VERSION=0.2.34
+ARG STRATA_VERSION=0.2.37
+ARG CONTROL_VERSION=0.1.89
+ARG CONTROL_RELEASE_VERSION=0.2.37
+ARG Q4_LITE_VERSION=0.1.89
+ARG Q4_LITE_RELEASE_VERSION=0.2.37
 ARG ENGINE_VERSION=0.1.84
 ARG ENGINE_RELEASE_VERSION=0.2.34
 ARG MIN_NVIDIA_DRIVER=
@@ -76,9 +76,11 @@ unpack "v$ENGINE_RELEASE_VERSION" "strata-engine-$ENGINE_VERSION-linux-x86_64-cu
 fetch "$source_base/entrypoint.sh" -o /opt/strata/entrypoint.sh
 fetch "$source_base/healthcheck.sh" -o /opt/strata/healthcheck.sh
 fetch "$source_base/strata-wrapper.sh" -o /opt/strata/strata-wrapper.sh
-# Force Qwen4's native draft layer instead of leaving it to the Auto policy.
-sed -i 's/^set -- launch --no-tui /set -- launch --no-tui --yes --mtp on /' /opt/strata/entrypoint.sh
-grep -q '^set -- launch --no-tui --yes --mtp on ' /opt/strata/entrypoint.sh
+# Accept launch prompts non-interactively; honour DRAFTING (mtp | dflash2 | auto | off) and optional PLE (default | bf16 | q4 | q8).
+sed -i 's/^set -- launch --no-tui /set -- launch --no-tui --yes /' /opt/strata/entrypoint.sh
+grep -q '^set -- launch --no-tui --yes ' /opt/strata/entrypoint.sh
+sed -i '/^\[ -n "\${DRAFTING:-}" \]/a [ -n "${PLE:-}" ] && { set -- "$@" --ple "$PLE"; have=1; }' /opt/strata/entrypoint.sh
+grep -q -- '--ple "\$PLE"' /opt/strata/entrypoint.sh
 sh -n /opt/strata/entrypoint.sh
 chmod 0755 /opt/strata/entrypoint.sh /opt/strata/healthcheck.sh /opt/strata/strata-wrapper.sh
 test -x /opt/strata/terminal/bin/strata
@@ -199,10 +201,9 @@ FROM runtime AS swift
 RUN apt-get update \
     && apt-get install -y --no-install-recommends python3-venv \
     && rm -rf /var/lib/apt/lists/*
-# Isolate Swift data and honor the selected MTP mode; leave the base image unchanged.
+# Isolate Swift data; leave drafting selection to swift-entrypoint.sh (DRAFTING env).
 RUN sed -i 's@/data@/data/swift@g' /opt/strata/entrypoint.sh /opt/strata/healthcheck.sh /opt/strata/strata-wrapper.sh \
-    && sed -i 's/--yes --mtp on /--yes --mtp "${SWIFT_MTP_MODE:-on}" /' /opt/strata/entrypoint.sh \
-    && grep -Fq 'set -- launch --no-tui --yes --mtp "${SWIFT_MTP_MODE:-on}" ' /opt/strata/entrypoint.sh \
+    && grep -Fq 'set -- launch --no-tui --yes ' /opt/strata/entrypoint.sh \
     && sh -n /opt/strata/entrypoint.sh
 
 ENV STRATA_INSTALL_DIR=/data/swift/install \
