@@ -12,7 +12,7 @@ volume that is never committed to Git.
 
 | File | Purpose |
 | --- | --- |
-| `Dockerfile` | Builds the image: Shared Strata 0.2.30 release, Control/q4_lite 0.1.79, generic startup-check engine 0.1.73. |
+| `Dockerfile` | Builds the image: Shared Strata 0.2.36 release, Control 0.1.87, q4_lite 0.1.84 (from `v0.2.34`), generic startup-check engine 0.1.73. |
 | `compose.yaml` | Runs the container with the 3090 preset, GPU reservation, healthcheck and the `./strata-data` volume. |
 | `.env.example` | Template for local settings. Copy it to `.env` (ignored by Git). |
 | `.dockerignore` | Keeps the model folder and the rest of the repo out of the Docker build context. |
@@ -80,7 +80,8 @@ STRATA_VISION=on
 Then run `docker compose up -d --build` and inspect
 `docker compose logs -f strata`. The default (including existing .env files
 without the new variable) remains Unsloth. Both profiles share the pinned
-Strata v0.2.30 release, Control 0.1.79 and q4_lite 0.1.79 CUDA binaries.
+Strata v0.2.36 release, Control 0.1.87 and q4_lite 0.1.84 CUDA binaries
+(the `q4_lite 0.1.84` archive is published under release tag `v0.2.34`).
 The generic engine remains 0.1.73 from v0.2.25 solely for the upstream Docker
 startup check; it is not the Qwen4 GGUF inference engine.
 
@@ -149,9 +150,20 @@ All variables live in `.env` (see `.env.example`):
 | `STRATA_PARALLEL` | `1` | Simultaneous request slots (1–8). |
 | `STRATA_VISION` | `off` | Vision mode: `off`, `on`, `gpu` or `cpu`. |
 | `STRATA_API_KEY` | *(empty)* | Bearer token clients must send. Empty = generated and persisted in the volume. |
-| `STRATA_VERSION` | `0.2.30` | Pinned upstream release tag (without v). |
-| `STRATA_CONTROL_VERSION` | `0.1.79` | Control package in the selected release. |
-| `STRATA_Q4_LITE_VERSION` | `0.1.79` | Qwen4 engine package in the selected release. |
+| `STRATA_VERSION` | `0.2.36` | Pinned upstream release tag (without v). |
+| `STRATA_CONTROL_VERSION` | `0.1.87` | Control package in the selected release. |
+| `STRATA_Q4_LITE_VERSION` | `0.1.84` | Qwen4 engine package in the selected release. |
+| `STRATA_Q4_LITE_RELEASE_VERSION` | `0.2.34` | Release tag holding the `q4_lite` archive (when older than `STRATA_VERSION`). |
+| `STRATA_MODEL` | `UD-IQ4_XS` | Model build for the default profile (e.g. `UD-IQ4_XS`, `GSQ-RCO-Q4_K_S`, `GSQ-RCO-Q3_K_XL`, `GSQ-RCO-Q3_K`). |
+| `STRATA_PRESET` | `qwen4-3090` | Saved preset name (use a separate name when switching models). |
+| `STRATA_PLE_IO` | `ram` | PLE table I/O mode: `ram` (64–128 GB host RAM), `direct`, or `auto` / `mmap` (32 GB hosts). |
+| `STRATA_DATA_DIR` | `./strata-data` | Host dir for POSIX runtime state/config (keep on Linux ext4 on WSL2). |
+| `STRATA_MODELS_DIR` | `${STRATA_DATA_DIR}/Strata-data` | Host dir for heavy weights/packs/caches (can point to another drive on WSL2). |
+| `STRATA_MTP_2TIER_VOCAB` | `1` | Enable 2-tier MTP draft head (40K English/code Tier 0, 106K CJK Tier 1) with `draft_vocab.bin`. |
+| `STRATA_MTP_SPEC` | *(empty)* | Optional MTP draft depth `1..8` (blank = Strata default `3`; `4` beat `303.66` on `GSQ-RCO-Q4_K_S`). |
+| `STRATA_SPEC_ADAPT_SM86` | *(empty)* | Optional SM86 adaptive spec depth controller (`1` to enable). |
+| `STRATA_SPEC_COST` | *(empty)* | Optional cost-aware spec depth controller (`1` to enable). |
+| `STRATA_EXTRA_SET` | *(empty)* | Extra space-separated `strata launch --set KEY=VALUE` flags (e.g. `mmap-experts=on kv-resident=0`). |
 | `STRATA_CUDA_VARIANT` | `cuda12` | Strata engine build: `cuda12` or `cuda13`. |
 
 The 3090-specific engine settings (`DRAFTING=mtp`, `KV=int8`, `TUNE=skip`,
@@ -230,16 +242,79 @@ For Anthropic-compatible clients (for example Claude Code), use
 
 ## RTX 3090 / Ampere tuning
 
-The official CUDA release includes SM86 code. The upstream NVIDIA tuning
-tables for SM86/89/120 apply to q4_lite; no local SM86-only fork or manual
-kernel overrides were present in the previous Dockerfile. Both profiles
-retain INT8 KV, 262144 default context, native MTP selection, the 3090 preset
-and RAM-resident PLE. Do not force Blackwell-specific kernels on Ampere.
-See [upstream CUDA build configuration](https://github.com/Niko1221/Strata/blob/v0.2.30/engine/cmake/backends/cuda.cmake)
-and [Qwen4 tuning notes](https://github.com/Niko1221/Strata/blob/v0.2.30/docs/QWEN4_35B.md).
-The new main-route selection in 0.2.30 concerns proprietary .strata tiers;
-this project uses GGUF. Actual throughput and GPU memory must be measured
-on the target RTX 3090 before claiming parity.
+The official `strata-q4-lite 0.1.84` CUDA binary includes SM86 code and **enables two
+RTX 3090 optimization suites by default**:
+- `STRATA_SM86_PERF` (19 exact Ampere speed switches; measured **+7.4% to +18.2%** vs `=0`).
+- `STRATA_RTX30_Q4_EXACT=1` (auto-enabled by Strata Control 0.2.36 on single 20+ GiB `sm_86` cards; measured **+2.8% to +3.8%** vs `=0`). Do not pass empty-string `STRATA_RTX30_Q4` or `STRATA_RTX30_Q4_EXACT` env vars, as key presence overrides Control's auto-default.
+
+On top of those defaults, this repo enables the lossless **2-tier quantized MTP draft head**
+(`--mtp-draft-vocab /opt/strata/terminal/data/draft_vocab.bin`, `--mtp-q4 head`, `STRATA_MTP_2TIER_VOCAB=1`),
+equivalent to Wave 6 of `nemochonk-strata-3090`. It keeps full CJK coverage while drafting English/code
+over a 40,525-token Q4_0 head (`44.5 MiB` read/step vs `417 MiB` full `Q6_K`), leaving the target
+`Q6_K` verifier untouched.
+
+Measured on RTX 3090 (`UD-IQ4_XS`, 10,240/10,240 experts in VRAM, 64K ctx, INT8 KV, `--batch 2`, vision CPU):
+
+| Workload | Baseline `0.2.36` | Champion (`2-tier + mtp-q4=head`) | Delta |
+| --- | ---: | ---: | ---: |
+| `B1_greedy` | 223.71 tok/s | **240.03 tok/s** | **+7.3%** |
+| `B2a_sampled_07` | 206.68 tok/s | **250.12 tok/s** | **+21.0%** |
+| `B2b_sampled_10` | 209.97 tok/s | **235.59 tok/s** | **+12.2%** |
+| `B3_coding_greedy` | 271.67 tok/s | **303.66 tok/s** | **+11.8%** |
+| `B3_coding_sampled` | 258.84 tok/s | **292.35 tok/s** | **+12.9%** |
+
+### ISTA-DASLab `GSQ-RCO-Q4_K_S` (4.5 bpw K-quant)
+
+To run ISTA-DASLab's scalar K-quant build (natively supported in Strata `0.2.36`) with its own
+embedded `Q4_K/Q4_K` MTP draft layer (`541 MiB` vs `926 MiB` for `UD-IQ4_XS`'s `Q8_0/Q8_0`):
+
+```dotenv
+STRATA_MODEL=GSQ-RCO-Q4_K_S
+STRATA_PRESET=qwen4-3090-gsq-q4ks
+STRATA_PLE_IO=ram    # use mmap/direct on 32 GB hosts
+# Optional on WSL2: keep weights on another drive while keeping POSIX 0700 state on ext4
+# STRATA_MODELS_DIR=/mnt/t/qwen4-strata-data/Strata-data
+```
+
+Measured on RTX 3090 (`GSQ-RCO-Q4_K_S`, 10,240/10,240 experts in VRAM at `15.78 GiB`, 64K ctx, INT8 KV):
+
+| Config | Free VRAM | `B1_greedy` | `B2a_sampled_07` | `B2b_sampled_10` | `B3_coding_greedy` | `B3_coding_sampled` |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Baseline (`0.2.36`, `ple-io=mmap`) | 1,648 MiB | 238.84 | 156.58* | 164.52* | 275.08 | 224.84* |
+| Wave 1 (`2-tier + mtp-q4=head`, `ple-io=mmap`) | 1,648 MiB | 251.38 | 167.48* | 174.15* | 281.65 | 232.32* |
+| Wave 4 (`ple-io=ram` + `mmap-experts=on`, 40 GB WSL) | 1,648 MiB | 251.60 | 201.60 | 206.68 | 281.47 | 255.41 |
+| Wave 5 (`+ kv-resident=0`) | 1,562 MiB | **252.35** | 223.32 | **228.83** | 279.98 | 280.03 |
+| **Wave 6E (`+ --spec 4 + ADAPT_SM86 + SPEC_COST`)** | **1,558 MiB** | **245.28** | **232.86** | **227.93** | **308.69** | **302.95** |
+| Wave 6F (`--spec 5 + ADAPT_SM86 + SPEC_COST`, `PARALLEL=1`) | **2,176 MiB** | 236.13 | 211.44 | 205.48 | **313.80** | 282.53 |
+
+*\*On 32 GB hosts using `ple-io=mmap` over WSL2 9P, sampled runs stall on uncached 21 GB `Q8_0` PLE page faults. Upgrading WSL to 40 GB RAM with `STRATA_PLE_IO=ram` and `mmap-experts=on` eliminates those stalls.*
+
+Opt-in Wave 6E recipe (**308.69 tok/s** coding greedy, **302.95 tok/s** coding sampled — beats `UD-IQ4_XS` on both coding metrics; use `kv-resident=0` only at `<= 64K` context):
+
+```dotenv
+STRATA_MODEL=GSQ-RCO-Q4_K_S
+STRATA_PRESET=qwen4-3090-gsq-q4ks
+STRATA_PLE_IO=ram
+STRATA_EXTRA_SET="mmap-experts=on kv-resident=0"
+STRATA_MTP_SPEC=4
+STRATA_SPEC_ADAPT_SM86=1
+STRATA_SPEC_COST=1
+```
+
+### Measured and not adopted
+
+| Option | Result on RTX 3090 | Reason dropped |
+| --- | --- | --- |
+| `STRATA_RTX30_Q4=1` (fast mode) | **-13.1% to -40.4%** | Severe throughput regression vs `STRATA_RTX30_Q4_EXACT=1` |
+| `--mtp-q4 proj` | `-5.8%` `B1`, `+21 MiB` VRAM | Loads Q4_0 copies alongside dense tensors; lowers greedy acceptance |
+| `STRATA_SPEC_PROB=1` (`gate=top`) | `+3.2%` `B2a`, `-1.7%` `B3_s` | Below `+5%` gate (stock `0.1.84` already drafts on `temp > 0`) |
+| `STRATA_SPEC_COUPLED=1` + `GUMBEL=1` | `-2.9%` `B2a`, `-4.4%` `B3_s` | Net regression on sampled prose and coding |
+| `STRATA_Q4_ARCH*` | `±0.5%` | No measurable gain over default `SM86_PERF` + `RTX30_Q4_EXACT` |
+| `nemochonk` Waves 2–5 | Already built-in / N/A | GPU sampler & INT8 KV are default ON; `q4_lite` GDN uses zero-snapshot replay; dynamic window 8→16 hurt 3090 |
+
+See [upstream CUDA build configuration](https://github.com/Niko1221/Strata/blob/v0.2.36/engine/cmake/backends/cuda.cmake),
+[Qwen4 tuning notes](https://github.com/Niko1221/Strata/blob/v0.2.36/docs/QWEN4_35B.md), and
+[docs/plans/2026-12-20-q4-3090-optimizations/plan.md](docs/plans/2026-12-20-q4-3090-optimizations/plan.md).
 
 ## Operations
 

@@ -3,9 +3,10 @@ FROM ubuntu:24.04 AS release
 # Use the official binary packages. The general engine is used by the upstream
 # Docker startup check. The q4_lite engine serves the Qwen4 GGUF.
 ARG CUDA_VARIANT=cuda12
-ARG STRATA_VERSION=0.2.30
-ARG CONTROL_VERSION=0.1.79
-ARG Q4_LITE_VERSION=0.1.79
+ARG STRATA_VERSION=0.2.36
+ARG CONTROL_VERSION=0.1.87
+ARG Q4_LITE_VERSION=0.1.84
+ARG Q4_LITE_RELEASE_VERSION=0.2.34
 RUN apt-get update \
     && apt-get install -y --no-install-recommends ca-certificates curl \
     && rm -rf /var/lib/apt/lists/*
@@ -51,7 +52,7 @@ unpack() {
 }
 
 unpack "v$STRATA_VERSION" "strata-control-$CONTROL_VERSION-linux-x86_64.tar.gz" strata /opt/strata/terminal
-unpack "v$STRATA_VERSION" "strata-q4-lite-$Q4_LITE_VERSION-linux-x86_64-cuda-$CUDA_VARIANT.tar.gz" engine-component.json \
+unpack "v$Q4_LITE_RELEASE_VERSION" "strata-q4-lite-$Q4_LITE_VERSION-linux-x86_64-cuda-$CUDA_VARIANT.tar.gz" engine-component.json \
     "/opt/strata/components/shapes/q4_lite/engine/$Q4_LITE_VERSION-linux-x86_64-cuda-$CUDA_VARIANT"
 unpack v0.2.25 "strata-engine-0.1.73-linux-x86_64-cuda-$CUDA_VARIANT.tar.gz" engine-component.json \
     "/opt/strata/components/engine/0.1.73-linux-x86_64-cuda-$CUDA_VARIANT"
