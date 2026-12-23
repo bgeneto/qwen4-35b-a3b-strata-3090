@@ -166,10 +166,11 @@ STRATA_MTP_EXPERTS=native
 ```
 
 Then run `docker compose up -d --build` and inspect `docker compose logs -f strata`.
-Note: ThinkingCap ships an `f16` vision projector (`mmproj-ThinkingCap-Qwen4-35B-A3B-f16.gguf`)
-and pins `blk.40` to `Q5_K` in `Q4_K_M` / `IQ4_XS` (norms in F32); both should be
-smoke-tested on your target profile (if `STRATA_MTP_EXPERTS=native` is rejected for
-`Q5_K`, fall back to `q8_0`, `iq4_nl`, or `q4_0`).
+Both `mmproj-ThinkingCap-Qwen4-35B-A3B-f16.gguf` (`100%` vision across all 4 `llm-quickbench`
+runs) and embedded native MTP (`blk.40`, including `Q5_K` on `IQ4_XS`) are verified passing on
+RTX 3090 (`cuda13`, Strata `0.2.37`). See
+[ThinkingCap-Qwen4-35B-A3B (`RCO-Q4_K_S` + `Q8_0` PLE)](#thinkingcap-qwen4-35b-a3b-rco-q4_ks--q8_0-ple)
+below for measured speed/quality results and the recommended champion `.env`.
 
 ## Configuration
 
@@ -402,6 +403,48 @@ STRATA_EXTRA_SET="mmap-experts=on"
 ```
 
 See [docs/plans/2026-12-21-swift-iq4xs-3090-optimizations/progress.md](docs/plans/2026-12-21-swift-iq4xs-3090-optimizations/progress.md) for all 12 waves (including `q4_0` and `iq4_nl` MTP quants, `--spec 4`/`6`, and fixed vs adaptive `--spec 5`).
+
+### ThinkingCap-Qwen4-35B-A3B (`RCO-Q4_K_S` + `Q8_0` PLE)
+
+Measured on RTX 3090 (`cuda13`, Strata `0.2.37`, `q4_lite 0.1.89`, `39 GiB` host RAM, `Q8_0` PLE in RAM via `STRATA_PLE_IO=ram`, `mmap-experts=on`, `262K` ctx, `PARALLEL=2`, `VISION=on` with `f16` projector, embedded native MTP, 2-tier `mtp-q4=head`, `llm-quickbench` `quick` profile, 67 items, seed 2027, `effort=xhigh`):
+
+| Config | T | Smoke | `B1_g` / `B3_g` / `B3_s` (`q4_bench_suite`) | Score | Strict % | Wall s | Output tok (vs Swift / GSQ) | Decode med tok/s |
+| --- | ---: | ---: | --- | ---: | ---: | ---: | ---: | ---: |
+| **`RCO-Q4_K_S + Q8_0`** (`--spec 4`) | **0.6** | **8/8** | 123.0 / 129.4 / 135.5 *(cold)* | **93.2** | **88.1%** | **309.6** | 73,203 (**−14.4%** / **−17.4%**) | **331.4** *(warm)* |
+| **`RCO-Q4_K_S + Q8_0`** (`--spec 4`) | **1.0** | **8/8** | 123.0 / 129.4 / 135.5 *(cold)* | **95.3** | **89.6%** | 522.7 | 87,547 (+2.4% / −1.2%) | 196.3 |
+| `IQ4_XS + Q8_0` (`--spec 5`) | 0.6 | 8/8 | **246.4** / **313.8** / **283.7** | 92.3 | 86.6% | 354.9 | **71,345** (−16.6% / −19.5%) | 250.8 |
+| `IQ4_XS + Q8_0` (`--spec 5`) | 1.0 | 8/8 | **246.4** / **313.8** / **283.7** | 88.3 | 80.6% | 315.9 | 74,201 (−13.2% / −16.3%) | 292.4 |
+| *Ref: Swift `IQ4_XS + Q8_0` (n=4)* | 1.0 | — | — | *93.75 ± 1.94* | *87.7%* | *740.6* | *85,495* | *155.8* |
+| *Ref: ISTA-DASLab `GSQ-RCO-Q4_K_S` (n=4)* | 0.6 | — | — | *92.98 ± 1.88* | *86.2%* | *657.9* | *88,649* | — |
+
+**Key findings:**
+- **`RCO-Q4_K_S + Q8_0` wins on both quality and warm wall time.** `T=0.6` is the recommended daily driver (`93.2`, `331.4 tok/s` warm decode median, `309.6 s` wall — >2× faster end-to-end than Swift/GSQ with 14.4–17.4% fewer output tokens); `T=1.0` hits the highest single-run score (`95.3` / `89.6%` strict).
+- **Skip `IQ4_XS + Q8_0`:** despite fast cold-start VRAM residency (`22.9 / 24.6 GiB`), quality drops noticeably (`88.3` at `T=1.0`, `92.3` at `T=0.6`), matching BottleCap AI's own note that `IQ4_XS` is their weakest 4-bit quant.
+- **Vision & MTP verified:** `0` errors, `0` truncations, and **`100.0%` vision** across all 4 runs (`mmproj-ThinkingCap-Qwen4-35B-A3B-f16.gguf`); `RCO-Q4_K_S` spills ~30% of experts to OS page cache on 24 GB VRAM (cold first request ~120–135 tok/s before warming to ~200–330 tok/s). Note: ThinkingCap rows are `n=1` per temp vs `n=4` for Swift/GSQ.
+
+Champion `.env` additions for ThinkingCap `RCO-Q4_K_S` + `Q8_0` at `262K` (also persisted at `quality-optimization/env.thinkingcap-quality-best`):
+
+```dotenv
+STRATA_MODEL_VARIANT=thinkingcap
+STRATA_MODEL_QUANT=RCO-Q4_K_S
+STRATA_PLE_QUANT=Q8_0
+STRATA_MTP_SOURCE=embedded
+STRATA_MTP_EXPERTS=native
+STRATA_MTP_2TIER_VOCAB=1
+STRATA_MTP_SPEC=4
+STRATA_SPEC_ADAPT_SM86=1
+STRATA_SPEC_COST=1
+STRATA_PLE_IO=ram
+STRATA_EXTRA_SET="mmap-experts=on"
+STRATA_TEMPERATURE=0.6    # daily driver; use 1.0 for peak single-run quality (95.3)
+STRATA_TOP_P=0.95
+STRATA_TOP_K=20
+STRATA_MIN_P=0.0
+STRATA_REPETITION_PENALTY=1.0
+STRATA_REASONING_EFFORT=xhigh
+```
+
+See [quality-optimization/RESULTS.md](quality-optimization/RESULTS.md#thinkingcap-qwen4-35b-a3b-runs) for full per-category tables and links to the saved JSON/MD/HTML reports.
 
 ### Strata `0.2.37` / `0.1.89` (`31` SM86 switches + `STRATA_SLOT_GDN_ELASTIC`)
 
