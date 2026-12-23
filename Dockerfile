@@ -226,4 +226,34 @@ CMD ["run"]
 
 
 
+FROM runtime AS thinkingcap
+
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends python3-venv \
+    && rm -rf /var/lib/apt/lists/*
+# Isolate ThinkingCap data; leave drafting selection to thinkingcap-entrypoint.sh (DRAFTING env).
+RUN sed -i 's@/data@/data/thinkingcap@g' /opt/strata/entrypoint.sh /opt/strata/healthcheck.sh /opt/strata/strata-wrapper.sh \
+    && grep -Fq 'set -- launch --no-tui --yes ' /opt/strata/entrypoint.sh \
+    && sh -n /opt/strata/entrypoint.sh
+
+ENV STRATA_INSTALL_DIR=/data/thinkingcap/install \
+    XDG_STATE_HOME=/data/thinkingcap/state \
+    XDG_CONFIG_HOME=/data/thinkingcap/config \
+    HOME=/data/thinkingcap/home
+
+RUN python3 -m venv /opt/thinkingcap-hf \
+    && /opt/thinkingcap-hf/bin/pip install --no-cache-dir "huggingface_hub==0.36.0"
+COPY thinkingcap-download.py thinkingcap-entrypoint.sh thinkingcap-catalog.py thinkingcap-patch-setup.py /opt/strata/
+RUN /opt/strata/terminal/python/bin/python3 /opt/strata/thinkingcap-patch-setup.py
+RUN cat /opt/strata/thinkingcap-catalog.py >> /opt/strata/terminal/strata_control/qwen4_family.py \
+    && /opt/strata/terminal/python/bin/python3 -m py_compile /opt/strata/terminal/strata_control/qwen4_family.py
+RUN chmod 0755 /opt/strata/thinkingcap-entrypoint.sh \
+    && sh -n /opt/strata/thinkingcap-entrypoint.sh \
+    && /opt/thinkingcap-hf/bin/python -m py_compile /opt/strata/thinkingcap-download.py
+ENV HF_HOME=/data/thinkingcap/hf
+ENTRYPOINT ["/usr/bin/tini", "--", "/opt/strata/driver-preflight.sh", "/opt/strata/thinkingcap-entrypoint.sh"]
+CMD ["run"]
+
+
+
 FROM unsloth AS default

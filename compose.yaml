@@ -36,6 +36,7 @@ services:
       STRATA_MTP_SOURCE: "${STRATA_MTP_SOURCE:-embedded}"
       STRATA_MTP_EXPERTS: "${STRATA_MTP_EXPERTS:-native}"
       STRATA_SWIFT_AUX_REPO: "${STRATA_SWIFT_AUX_REPO:-}"
+      STRATA_THINKINGCAP_AUX_REPO: "${STRATA_THINKINGCAP_AUX_REPO:-}"
       STRATA_TEMPERATURE: "${STRATA_TEMPERATURE:-}"
       STRATA_TOP_P: "${STRATA_TOP_P:-}"
       STRATA_TOP_K: "${STRATA_TOP_K:-}"
@@ -79,4 +80,9 @@ services:
       - ${STRATA_DATA_DIR:-./strata-data}/swift-profiles/${STRATA_MODEL_QUANT:-GSQ-RCO-IQ3_S}-${STRATA_PLE_QUANT:-BF16}/mtp-configs/${STRATA_MTP_SOURCE:-embedded}-${STRATA_MTP_EXPERTS:-native}/install:/data/swift/install
       - ${STRATA_DATA_DIR:-./strata-data}/swift-profiles/${STRATA_MODEL_QUANT:-GSQ-RCO-IQ3_S}-${STRATA_PLE_QUANT:-BF16}/mtp-configs/${STRATA_MTP_SOURCE:-embedded}-${STRATA_MTP_EXPERTS:-native}/state:/data/swift/state
       - ${STRATA_DATA_DIR:-./strata-data}/swift-profiles/${STRATA_MODEL_QUANT:-GSQ-RCO-IQ3_S}-${STRATA_PLE_QUANT:-BF16}/mtp-configs/${STRATA_MTP_SOURCE:-embedded}-${STRATA_MTP_EXPERTS:-native}/config:/data/swift/config
+      # Isolated ThinkingCap runtime state and configs per quant/PLE and MTP selection.
+      - ${STRATA_DATA_DIR:-./strata-data}/thinkingcap-profiles/${STRATA_MODEL_QUANT:-RCO-Q4_K_S}-${STRATA_PLE_QUANT:-BF16}:/data/thinkingcap
+      - ${STRATA_DATA_DIR:-./strata-data}/thinkingcap-profiles/${STRATA_MODEL_QUANT:-RCO-Q4_K_S}-${STRATA_PLE_QUANT:-BF16}/mtp-configs/${STRATA_MTP_SOURCE:-embedded}-${STRATA_MTP_EXPERTS:-native}/install:/data/thinkingcap/install
+      - ${STRATA_DATA_DIR:-./strata-data}/thinkingcap-profiles/${STRATA_MODEL_QUANT:-RCO-Q4_K_S}-${STRATA_PLE_QUANT:-BF16}/mtp-configs/${STRATA_MTP_SOURCE:-embedded}-${STRATA_MTP_EXPERTS:-native}/state:/data/thinkingcap/state
+      - ${STRATA_DATA_DIR:-./strata-data}/thinkingcap-profiles/${STRATA_MODEL_QUANT:-RCO-Q4_K_S}-${STRATA_PLE_QUANT:-BF16}/mtp-configs/${STRATA_MTP_SOURCE:-embedded}-${STRATA_MTP_EXPERTS:-native}/config:/data/thinkingcap/config
 

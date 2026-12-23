@@ -1,6 +1,6 @@
 # Qwen4-35B-A3B on Strata (RTX 3090)
 
-Docker setup for serving **Qwen4-35B-A3B (UD-IQ4_XS)** or experimental **Swift-Qwen4-35B-A3B (Unsloth-based or GSQ-RCO)** locally with
+Docker setup for serving **Qwen4-35B-A3B (UD-IQ4_XS)**, experimental **Swift-Qwen4-35B-A3B (Unsloth-based or GSQ-RCO)**, or experimental **ThinkingCap-Qwen4-35B-A3B (GGUF or RCO-GGUF)** locally with
 [Strata](https://github.com/Niko1221/Strata) on an NVIDIA RTX 3090.
 
 The container exposes an OpenAI-compatible API (and an Anthropic-compatible
@@ -132,18 +132,58 @@ combinations remain experimental. Check `/v1/models` for the served model ID; do
 not assume it matches the Unsloth ID. See
 [upstream GSQ-RCO documentation](https://github.com/Niko1221/Strata/blob/main/docs/QWEN4_35B.md#14-ista-das-gsq-rco-files-iq2_s-iq3_xxs-iq3_s).
 
+## Experimental ThinkingCap model
+
+`STRATA_MODEL_VARIANT=thinkingcap` supports both BottleCap AI's
+[ThinkingCap-Qwen4-35B-A3B-GGUF](https://huggingface.co/bottlecapai/ThinkingCap-Qwen4-35B-A3B-GGUF)
+and [ThinkingCap-Qwen4-35B-A3B-RCO-GGUF](https://huggingface.co/bottlecapai/ThinkingCap-Qwen4-35B-A3B-RCO-GGUF)
+with isolated runtime state under `strata-data/thinkingcap-profiles/<quant>-<ple>/`:
+
+| Source repo | Model quants | PLE choices |
+| --- | --- | --- |
+| `ThinkingCap-Qwen4-35B-A3B-GGUF` | `IQ3_XXS`, `IQ3_S`, `Q3_K_XL`, `IQ4_XS`, `IQ4_NL`, `Q4_K_S`, `Q4_K_M`, `Q4_K_XL`, `Q5_K_S`, `Q5_K_M`, `Q5_K_XL`, `Q6_K`, `Q6_K_XL`, `Q8_0` | `IQ4_NL`, `Q5_1`, `Q8_0`, `BF16` |
+| `ThinkingCap-Qwen4-35B-A3B-RCO-GGUF` | `RCO-IQ2_S`, `RCO-Q2_K_XL`, `RCO-IQ3_XXS`, `RCO-IQ3_S`, `RCO-Q3_K_XXS`, `RCO-Q3_K`, `RCO-Q3_K_XL`, `RCO-Q4_K_S` (`GSQ-RCO-*` aliases accepted) | `IQ4_NL`, `Q5_1`, `Q8_0`, `BF16` |
+
+Example `.env` selections (defaults are `RCO-Q4_K_S` + `BF16`):
+
+```dotenv
+# RCO-Q4_K_S + BF16 PLE (from ThinkingCap-Qwen4-35B-A3B-RCO-GGUF)
+STRATA_MODEL_VARIANT=thinkingcap
+STRATA_MODEL_QUANT=RCO-Q4_K_S
+STRATA_PLE_QUANT=BF16
+STRATA_MTP_SOURCE=embedded
+STRATA_MTP_EXPERTS=native
+
+# RCO-Q4_K_S + Q8_0 PLE (auto-pulls Q8_0 shard 2 from ThinkingCap-Qwen4-35B-A3B-GGUF)
+# STRATA_MODEL_QUANT=RCO-Q4_K_S
+# STRATA_PLE_QUANT=Q8_0
+
+# Standard UD-style Q4_K_M or IQ4_XS + Q8_0 PLE
+# STRATA_MODEL_QUANT=Q4_K_M
+# STRATA_PLE_QUANT=Q8_0
+# STRATA_MODEL_QUANT=IQ4_XS
+# STRATA_PLE_QUANT=Q8_0
+```
+
+Then run `docker compose up -d --build` and inspect `docker compose logs -f strata`.
+Note: ThinkingCap ships an `f16` vision projector (`mmproj-ThinkingCap-Qwen4-35B-A3B-f16.gguf`)
+and pins `blk.40` to `Q5_K` in `Q4_K_M` / `IQ4_XS` (norms in F32); both should be
+smoke-tested on your target profile (if `STRATA_MTP_EXPERTS=native` is rejected for
+`Q5_K`, fall back to `q8_0`, `iq4_nl`, or `q4_0`).
+
 ## Configuration
 
 All variables live in `.env` (see `.env.example`):
 
 | Variable | Default | Description |
 | --- | --- | --- |
-| `STRATA_MODEL_VARIANT` | `unsloth` | Model profile: unsloth or swift. |
-| `STRATA_MODEL_QUANT` | `GSQ-RCO-IQ3_S` | Swift model quant only. |
-| `STRATA_PLE_QUANT` | `BF16` | Swift PLE quant only; select Q8_0 for UD Q4_K_S. |
-| `STRATA_MTP_SOURCE` | `embedded` | Swift only: embedded, upstream or off. |
-| `STRATA_MTP_EXPERTS` | `native` | Swift embedded experts: native, q8_0, iq4_nl, q4_0. |
+| `STRATA_MODEL_VARIANT` | `unsloth` | Model profile: `unsloth`, `swift`, or `thinkingcap`. |
+| `STRATA_MODEL_QUANT` | `GSQ-RCO-IQ3_S` (`RCO-Q4_K_S` for ThinkingCap) | Swift or ThinkingCap model quant. |
+| `STRATA_PLE_QUANT` | `BF16` | Swift or ThinkingCap PLE quant (`IQ4_NL`, `Q5_1`, `Q8_0`, `BF16`). |
+| `STRATA_MTP_SOURCE` | `embedded` | Swift / ThinkingCap: `embedded`, `upstream`, or `off`. |
+| `STRATA_MTP_EXPERTS` | `native` | Swift / ThinkingCap embedded experts: `native`, `q8_0`, `iq4_nl`, `q4_0`. |
 | `STRATA_SWIFT_AUX_REPO` | *(empty)* | Optional explicit compatible auxiliary repo for Swift. |
+| `STRATA_THINKINGCAP_AUX_REPO` | *(empty)* | Optional explicit compatible auxiliary repo for ThinkingCap. |
 | `STRATA_GPU_ID` | `0` | NVIDIA GPU index used by the container (see `nvidia-smi`). |
 | `STRATA_BIND` | `127.0.0.1` | Host bind address. Use `0.0.0.0` only with a strong API key and a firewall. |
 | `STRATA_PORT` | `8080` | Host port for the API. |

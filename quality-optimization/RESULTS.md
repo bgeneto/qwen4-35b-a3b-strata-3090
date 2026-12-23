@@ -199,3 +199,51 @@ GSQ `T=0.6` (higher 4-run mean and lower variance than `T=0.4`: 92.98±1.88 vs 9
 No further reproducible quality improvement was found across the systematic sweeps.
 
 External interruption note: during `k10`, Docker events show an external `network connect host` and `container kill` on `qwen4-35b-a3b-3090-strata-1`; no OOM/Xid. The first `k10` result is discarded and rerun. `configure_and_run.sh` now retries `docker compose up` on transient network errors.
+
+## ThinkingCap-Qwen4-35B-A3B runs
+
+Tested on Strata `0.2.37` (q4_lite `0.1.89`, `cuda13`) on single RTX 3090 (`GPU 0`, 24576 MiB,
+39 GiB host RAM), `STRATA_PLE_QUANT=Q8_0`, `STRATA_PLE_IO=ram`, `STRATA_EXTRA_SET="mmap-experts=on"`,
+`STRATA_VISION=on` (`mmproj-ThinkingCap-Qwen4-35B-A3B-f16.gguf`), `STRATA_PARALLEL=2`,
+`STRATA_CONTEXT=262144`, `STRATA_MTP_SOURCE=embedded`, `STRATA_MTP_EXPERTS=native`,
+`STRATA_MTP_2TIER_VOCAB=1`, `STRATA_SPEC_ADAPT_SM86=1`, `STRATA_SPEC_COST=1`, `effort=xhigh`,
+sampling defaults `top_p=0.95, top_k=20, min_p=0.0, repetition_penalty=1.0`.
+
+Both repos worked on the first boot with zero fallbacks:
+- `RCO-Q4_K_S + Q8_0` (`MTP_SPEC=4`, served as `qwen4-35b-a3b-gsq-rco-q4_k_s`): `f16` mmproj and embedded native MTP loaded cleanly (`85 s` first boot; `24246 MiB` VRAM, ~30% experts streamed from OS page cache via `mmap-experts=on`; `35 GiB / 39 GiB` RAM used).
+- `IQ4_XS + Q8_0` (`MTP_SPEC=5`, served as `qwen4-35b-a3b-ud-iq4_xs`): `f16` mmproj and embedded native `Q5_K` `blk.40` MTP loaded cleanly (`150 s` first boot; `22878 MiB` VRAM / `1445 MiB` free; `34 GiB / 39 GiB` RAM used).
+
+### Speed & smoke benchmarks (`scripts/q4_bench_suite.py --smoke --bench`, 262K ctx, vision on)
+
+| Config | Smoke | B1_greedy | B2a_sampled_07 | B2b_sampled_10 | B3_coding_greedy | B3_coding_sampled |
+|---|---:|---:|---:|---:|---:|---:|
+| **`RCO-Q4_K_S + Q8_0`** (`MTP_SPEC=4`, cold page cache) | **8/8** | 123.00 tok/s (40.1 ms) | 119.32 tok/s (36.7 ms) | 121.54 tok/s (37.4 ms) | 129.39 tok/s (70.9 ms) | 135.52 tok/s (38.3 ms) |
+| **`IQ4_XS + Q8_0`** (`MTP_SPEC=5`) | **8/8** | **246.44 tok/s** (35.2 ms) | **208.37 tok/s** (27.6 ms) | **212.34 tok/s** (27.7 ms) | **313.78 tok/s** (32.9 ms) | **283.66 tok/s** (25.4 ms) |
+
+*(Note: during `llm-quickbench` once `RCO-Q4_K_S`'s OS page cache warmed up, `RCO-Q4_K_S` sustained `196.3 tok/s` median decode at `T=1.0` and **`331.4 tok/s`** median decode at `T=0.6`.)*
+
+### Quality & token efficiency (`llm-quickbench`, `quick` profile, 67 items, seed 2027, `xhigh`)
+
+| Run | Quant + PLE | T | Score | Strict % | Wall s | Output tok (vs Swift / GSQ) | Reasoning tok | Decode med tok/s | Prefill long tok/s |
+|---|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| `thinkingcap-rco-q4ks-q8-t10` | `RCO-Q4_K_S + Q8_0` | 1.0 | **95.3** | **89.6%** | 522.7 | 87547 (+2.4% / −1.2%) | 65667 | 196.3 | 4365.6 |
+| `thinkingcap-rco-q4ks-q8-t06` | `RCO-Q4_K_S + Q8_0` | 0.6 | **93.2** | **88.1%** | **309.6** | 73203 (**−14.4%** / **−17.4%**) | 52444 | **331.4** | 3029.7 |
+| `thinkingcap-iq4xs-q8-t10` | `IQ4_XS + Q8_0` | 1.0 | 88.3 | 80.6% | 315.9 | 74201 (−13.2% / −16.3%) | 53830 | 292.4 | 5081.7 |
+| `thinkingcap-iq4xs-q8-t06` | `IQ4_XS + Q8_0` | 0.6 | 92.3 | 86.6% | 354.9 | **71345** (**−16.6%** / **−19.5%**) | **49910** | 250.8 | **5213.1** |
+| *Ref: Swift `IQ4_XS + Q8_0` (4-run mean)* | `IQ4_XS + Q8_0` | 1.0 | *93.75 ± 1.94* | *87.7%* | *740.6* | *85495* | — | *155.8* | — |
+| *Ref: ISTA-DASLab `GSQ-RCO-Q4_K_S` (4-run mean)* | `GSQ-RCO-Q4_K_S` | 0.6 | *92.98 ± 1.88* | *86.2%* | *657.9* | *88649* | — | — | — |
+
+Per-category scores (0 errors, 0 truncations in all 4 ThinkingCap runs):
+
+| Run | instruction | math | logic | state | code | extraction | tools | science | structured | text_ops | vision | long_context |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| `thinkingcap-rco-q4ks-q8-t10` | 95.0 | 100.0 | 100.0 | **95.8** | 96.0 | 100.0 | 100.0 | 100.0 | 100.0 | **56.3** | **100.0** | 100.0 |
+| `thinkingcap-rco-q4ks-q8-t06` | **97.9** | 100.0 | 100.0 | 83.3 | **100.0** | 100.0 | 100.0 | 100.0 | 100.0 | 36.7 | **100.0** | 100.0 |
+| `thinkingcap-iq4xs-q8-t10` | 93.6 | 100.0 | 66.7 | 75.0 | **100.0** | 100.0 | 100.0 | 100.0 | 100.0 | 24.9 | **100.0** | 100.0 |
+| `thinkingcap-iq4xs-q8-t06` | 96.1 | 100.0 | 100.0 | 83.3 | **100.0** | 100.0 | 100.0 | 100.0 | 100.0 | 28.0 | **100.0** | 100.0 |
+
+### ThinkingCap takeaway & active configuration
+- **`RCO-Q4_K_S + Q8_0` clearly outperforms `IQ4_XS + Q8_0`** on quality at both temperatures (`95.3` vs `88.3` at `T=1.0`, `93.2` vs `92.3` at `T=0.6`), matching BottleCap AI's own note that `IQ4_XS` is their weakest 4-bit quant.
+- Vision (`f16` projector) scored **100.0%** across all 4 runs.
+- At `T=0.6`, ThinkingCap delivers substantial token savings (**−14.4% to −19.5%** fewer output tokens vs Swift/GSQ) and much lower wall time (**309.6 s** on `RCO-Q4_K_S`, **331.4 tok/s** median decode once page cache is warm). Note that each ThinkingCap point above is a **single run** (n=1), whereas Swift/GSQ references are 4-run means (±1.9 SD).
+- Active `.env` and container left on **`RCO-Q4_K_S + Q8_0` (`MTP_SPEC=4`, `T=1.0`, `xhigh`, `262144` ctx)** (highest single-run quality score `95.3` / `89.6%` strict). Switch `STRATA_TEMPERATURE=0.6` for the faster / −14% token-efficient operating point (`93.2`, `331.4 tok/s`).

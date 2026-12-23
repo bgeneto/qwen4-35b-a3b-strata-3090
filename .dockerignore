@@ -12,6 +12,11 @@
 
 !swift-patch-setup.py
 
+!thinkingcap-download.py
+!thinkingcap-entrypoint.sh
+!thinkingcap-catalog.py
+!thinkingcap-patch-setup.py
+
 !container-generation-defaults.py
 !patch-generation-defaults.py
 !test-generation-defaults.py
