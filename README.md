@@ -194,13 +194,13 @@ All variables live in `.env` (see `.env.example`):
 | `STRATA_API_KEY` | *(empty)* | Bearer token clients must send. Empty = generated and persisted in the volume. |
 | `STRATA_DRAFTING` | `mtp` | Drafting mode: `mtp`, `dflash2`, `auto`, or `off`. |
 | `STRATA_PLE` | *(empty)* | Optional PLE table override (`default`, `bf16`, `q4`, `q8`); `bf16` is 40.96 GB on supported GSQ-RCO builds. |
-| `STRATA_VERSION` | `0.2.37` | Upstream app release (without v); also selects the entrypoint scripts. Managed by `scripts/update-strata.sh`. |
-| `STRATA_CONTROL_VERSION` | `0.1.89` | Control package version. Managed by `scripts/update-strata.sh`. |
-| `STRATA_CONTROL_RELEASE_VERSION` | `0.2.37` | Release tag holding the Control archive. |
-| `STRATA_Q4_LITE_VERSION` | `0.1.89` | Qwen4 (`q4_lite`) engine package version. |
-| `STRATA_Q4_LITE_RELEASE_VERSION` | `0.2.37` | Release tag holding the `q4_lite` archive (may be older than `STRATA_VERSION`). |
-| `STRATA_ENGINE_VERSION` | `0.1.84` | General engine package version (used by the upstream startup check). |
-| `STRATA_ENGINE_RELEASE_VERSION` | `0.2.34` | Release tag holding the general engine archive. |
+| `STRATA_VERSION` | `0.2.44` | Upstream app release (without v); also selects the entrypoint scripts. Managed by `scripts/update-strata.sh`. |
+| `STRATA_CONTROL_VERSION` | `0.1.96` | Control package version. Managed by `scripts/update-strata.sh`. |
+| `STRATA_CONTROL_RELEASE_VERSION` | `0.2.44` | Release tag holding the Control archive. |
+| `STRATA_Q4_LITE_VERSION` | `0.1.94` | Qwen4 (`q4_lite`) engine package version. |
+| `STRATA_Q4_LITE_RELEASE_VERSION` | `0.2.42` | Release tag holding the `q4_lite` archive (may be older than `STRATA_VERSION`). |
+| `STRATA_ENGINE_VERSION` | `0.1.94` | General engine package version (used by the upstream startup check). |
+| `STRATA_ENGINE_RELEASE_VERSION` | `0.2.42` | Release tag holding the general engine archive. |
 | `STRATA_MIN_NVIDIA_DRIVER` | *(empty)* | Oldest host NVIDIA driver the engine accepts; the container refuses to start below it. The package's own `engine-component.json` value wins when present. |
 | `STRATA_MODEL` | `UD-IQ4_XS` | Model build for the default profile (e.g. `UD-IQ4_XS`, `GSQ-RCO-Q4_K_S`, `GSQ-RCO-Q3_K_XL`, `GSQ-RCO-Q3_K`). |
 | `STRATA_PRESET` | `qwen4-3090` | Saved preset name (use a separate name when switching models). |
@@ -516,6 +516,20 @@ docker compose logs strata
 ```
 
 Make sure `STRATA_GPU_ID` matches a GPU index from `nvidia-smi`.
+
+**`failed to fulfil mount request: open /usr/lib/x86_64-linux-gnu/libnvidia-*.so.*: no such file or directory`**
+
+After an NVIDIA driver upgrade or reinstall on Linux, stale `ldconfig` or CDI
+caches can make the NVIDIA Container Toolkit try to mount missing driver
+libraries (for example `libnvidia-fbc.so.<version>`). Refresh the linker cache,
+regenerate the CDI spec if present, and restart Docker:
+
+```sh
+sudo ldconfig
+[ -f /etc/cdi/nvidia.yaml ] && sudo nvidia-ctk cdi generate --output=/etc/cdi/nvidia.yaml
+sudo rm -f /var/run/cdi/nvidia.yaml
+sudo systemctl restart docker
+```
 
 **Health stays `starting` for a long time**
 
